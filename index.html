@@ -134,6 +134,13 @@ button:disabled{opacity:.45;cursor:default}
 .ghost{background:rgba(238,243,251,.14);color:var(--snow);box-shadow:none;font-size:16px;padding:12px 20px}
 .ghost:active{transform:none;box-shadow:none}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+#trackBox{gap:8px}
+#trackBox[hidden]{display:none}
+#mapName{font-family:var(--font-display);font-weight:800;font-size:18px;flex:1;text-align:center;color:var(--snow)}
+#mapRow{width:min(100%,420px);flex-wrap:nowrap}
+#mapSketch{position:static;width:min(100%,420px);height:64px;border-radius:10px;background:rgba(20,26,51,.55)}
+.seg:disabled{opacity:.5}
+.lapBtn{padding:8px 13px}
 #sideRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .seg{font-family:var(--font-body);font-weight:600;font-size:14px;padding:8px 14px;border-radius:10px;
   background:rgba(238,243,251,.08);color:var(--snow);box-shadow:none;border:2px solid transparent}
@@ -183,6 +190,16 @@ button:disabled{opacity:.45;cursor:default}
       <div id="picker" role="radiogroup" aria-labelledby="pickLabel"></div>
       <p id="charTag"></p>
       <div id="stats"></div>
+      <div class="tabpane" id="trackBox">
+        <div class="row" id="mapRow">
+          <button class="seg" id="mapPrev" type="button" aria-label="Harta anterioară">‹</button>
+          <span id="mapName"></span>
+          <button class="seg" id="mapNext" type="button" aria-label="Harta următoare">›</button>
+        </div>
+        <canvas id="mapSketch" aria-label="Schița traseului"></canvas>
+        <p class="hint" id="mapInfo"></p>
+        <div class="row" id="lapRow" role="radiogroup" aria-label="Număr de ture"><span class="hint">Ture:</span></div>
+      </div>
       <div class="tabpane" id="mpBox" hidden>
         <div class="tabpane" id="mpJoin">
           <label class="hint" for="nick">Numele tău:</label>
@@ -226,14 +243,24 @@ button:disabled{opacity:.45;cursor:default}
           <li><b>Space:</b> sari.</li>
         </ul>
       </div>
+      <div class="row hint"><span>Sunet:</span>
+        <button class="seg" id="sndBtn" type="button" role="switch">pornit</button></div>
       <h3>Pe pârtie</h3>
       <ul>
         <li><b>Scopul:</b> treci primul linia de sosire, după 1.600 de metri, înaintea celor trei adversari.</li>
         <li><b>Buștenii</b> se pot sări cu orice personaj. <b>Bolovanii</b> îi sare doar Iepurele. <b>Oamenii de zăpadă</b> și brazii se ocolesc.</li>
+        <li><b>Crăcile:</b> deasupra unor bușteni atârnă craca unui copac de pe margine. Dacă sari acolo prea sus, dai cu capul de ea și pierzi puțin din viteză. O vezi din timp, deci poți ocoli bușteanul.</li>
         <li><b>O lovitură</b> îți taie o mare parte din viteză și te amețește circa o secundă.</li>
         <li><b>Fâșiile albastre de gheață</b> îți dau un plus de viteză pentru puțin peste o secundă. În aer nu le prinzi.</li>
         <li><b>Zăpada mare</b> de dincolo de stegulețe te frânează puternic.</li>
         <li><b>În aer</b> virezi mult mai greu, iar la aterizare pierzi puțin din viteză, în funcție de personaj.</li>
+      </ul>
+      <h3>Hărți și ture</h3>
+      <ul>
+        <li>Sub personaje alegi <b>harta</b>, cu săgețile, și <b>numărul de ture</b>, de la 1 la 5. Schița arată traseul de la start (stânga) la sosire (dreapta).</li>
+        <li>În mai mulți jucători, harta și turele le alege <b>organizatorul</b>; ceilalți văd schița aleasă de el.</li>
+        <li><b>Urcușurile</b> apar portocalii pe schiță și sunt anunțate pe pârtie de un semn galben. Pe urcuș sania doar pierde viteză. Dacă nu ai venit cu destul avânt, personajul coboară și trage sania pe jos până sus.</li>
+        <li><b>Troianul</b> (movila de zăpadă) te frânează brusc. <b>Poleiul</b> (pata închisă) îți ia direcția din mână cam o secundă. Amândouă se pot ocoli sau sări.</li>
       </ul>
       <h3>Mai mulți jucători</h3>
       <ul>
@@ -302,60 +329,163 @@ function rngMake(seed){ var a = seed>>>0; return function(){ a = (a + 0x6D2B79F5
 function clamp(v,a,b){ return v<a?a:(v>b?b:v); }
 function hash2(a,b){ var x = Math.sin(a*127.1 + b*311.7) * 43758.5453; return x - Math.floor(x); }
 
-function center(z){
-  var k = clamp((z-30)/150, 0, 1), e = k*k*(3-2*k);
-  return e * (10*Math.sin(z/140) + 5*Math.sin(z/53 + 1));
+/* ---------- sunet: voci sintetizate, fara inregistrari ---------- */
+var AC = null, soundOn = true;
+try { if (localStorage.getItem('derdelus.sound') === '0') soundOn = false; } catch(e){}
+var VOICE = {fox:320, hare:500, wolf:185, badger:120};
+function audio(){
+  if (!soundOn) return null;
+  if (!AC){
+    var C = window.AudioContext || window.webkitAudioContext; if (!C) return null;
+    try { AC = new C(); } catch(e){ return null; }
+  }
+  if (AC.state === 'suspended'){ try { AC.resume(); } catch(e){} }
+  return AC;
+}
+function syll(ac, t, dur, f0, f1, formant, vol){
+  var o = ac.createOscillator(), bp = ac.createBiquadFilter(), g = ac.createGain();
+  o.type = 'sawtooth'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(40, f1), t + dur);
+  bp.type = 'bandpass'; bp.frequency.setValueAtTime(formant, t); bp.Q.value = 3;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.001, vol), t + 0.015);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(bp); bp.connect(g); g.connect(ac.destination);
+  o.start(t); o.stop(t + dur + 0.02);
+}
+function sayOuch(kind, vol){
+  var ac = audio(); if (!ac) return;
+  var f = VOICE[kind] || 300, t = ac.currentTime + 0.01, i;
+  syll(ac, t, 0.17, f*1.3, f*2.5, 1500, 0.5*vol);                       // tipat de surpriza
+  for (i=0;i<5;i++){                                                    // bombaneala suparata
+    var k = 1.05 - 0.07*i;
+    syll(ac, t + 0.26 + i*0.115, 0.1, f*k*(0.9 + Math.random()*0.25), f*(k - 0.2), 450 + Math.random()*1500, 0.38*vol);
+  }
+}
+['pointerdown','keydown'].forEach(function(n){ window.addEventListener(n, function(){ audio(); }, {passive:true}); });
+
+/* ---------- harti ---------- */
+var MAPS = [
+  {name:'Derdelușul satului', lap:1600, seed:20261228, amp:[10,5], per:[140,53], hills:[], traps:0},
+  {name:'Serpentina',         lap:1800, seed:7781,     amp:[13,6], per:[105,41], hills:[], traps:5},
+  {name:'Dealul Mare',        lap:2000, seed:4242,     amp:[9,5],  per:[160,61], hills:[[700,60],[1450,50]], traps:4},
+  {name:'Valea Capcanelor',   lap:1700, seed:9917,     amp:[12,6], per:[120,47], hills:[[1050,55]], traps:10}
+];
+var mapIdx = 0, laps = 1, MAP = MAPS[0], LAP = MAP.lap, HILL_H = 9, HILL_OUT = 140;
+function smooth01(t){ t = clamp(t, 0, 1); return t*t*(3-2*t); }
+function wrapZ(m, z){ return ((z % m.lap) + m.lap) % m.lap; }
+function centerOf(m, z){
+  var zz = wrapZ(m, z);
+  return smooth01((zz-30)/150) * smooth01((m.lap-zz-10)/150) * (m.amp[0]*Math.sin(zz/m.per[0]) + m.amp[1]*Math.sin(zz/m.per[1] + 1));
+}
+function center(z){ return centerOf(MAP, z); }
+function hgt(z){
+  var hs = MAP.hills; if (!hs.length) return 0;
+  var zz = wrapZ(MAP, z), h = 0;
+  for (var i=0;i<hs.length;i++){
+    var a = hs[i][0], len = hs[i][1];
+    if (zz > a && zz < a+len+HILL_OUT) h += zz < a+len ? HILL_H*smooth01((zz-a)/len) : HILL_H*(1 - smooth01((zz-a-len)/HILL_OUT));
+  }
+  return h;
+}
+function onHill(z){
+  var hs = MAP.hills; if (!hs.length) return false;
+  var zz = wrapZ(MAP, z);
+  for (var i=0;i<hs.length;i++) if (zz >= hs[i][0] && zz < hs[i][0]+hs[i][1]) return true;
+  return false;
 }
 
-/* ---------- pista: obstacole, gheata, decor (aceeasi la fiecare tura) ---------- */
-var obstacles = [], ices = [], scenery = [];
-(function build(){
-  var r = rngMake(20261228), z, i;
-  z = 150;
-  while (z < L-80){
-    ices.push({z:z, off:(r()*2-1)*(HW-2.4), len:16, w:3.2});
-    z += 110 + r()*50;
-  }
-  z = 75;
-  var kinds = ['snowman','log','rock'], id = 0;
-  while (z < L-45){
-    var two = r() < 0.32;
-    var o1 = (r()*2-1)*(HW-1.3);
-    var offs = [o1];
-    if (two){
-      var o2 = o1 > 0 ? o1 - 4.6 - r()*3 : o1 + 4.6 + r()*3;
-      offs.push(clamp(o2, -(HW-1.3), HW-1.3));
+/* ---------- pista: obstacole, gheata, capcane, decor (aceeasi la fiecare tura) ---------- */
+var obstacles = [], ices = [], scenery = [], traps = [], branches = [];
+function buildTrack(){
+  obstacles = []; ices = []; scenery = []; traps = []; branches = [];
+  var id = 0, tid = 0, hs = MAP.hills;
+  for (var k=0;k<laps;k++){
+    var off = k*LAP, r = rngMake(MAP.seed), z, i, j, lapIces = [], lapObs = [], lapTraps = [], last = k === laps-1;
+    z = 150;
+    while (z < LAP-80){
+      lapIces.push({z:z, off:(r()*2-1)*(HW-2.4), len:16, w:3.2});
+      z += 110 + r()*50;
     }
-    for (i=0;i<offs.length;i++){
-      var kind = kinds[Math.floor(r()*3)], off = offs[i], blocked = false;
-      for (var j=0;j<ices.length;j++){
-        var ic = ices[j];
-        if (z > ic.z-3 && z < ic.z+ic.len+8 && Math.abs(off-ic.off) < 3.2) blocked = true;
+    z = 75;
+    var kinds = ['snowman','log','rock'];
+    while (z < LAP-45){
+      var two = r() < 0.32;
+      var o1 = (r()*2-1)*(HW-1.3);
+      var offs = [o1];
+      if (two){
+        var o2 = o1 > 0 ? o1 - 4.6 - r()*3 : o1 + 4.6 + r()*3;
+        offs.push(clamp(o2, -(HW-1.3), HW-1.3));
       }
-      if (!blocked) obstacles.push({id:id++, kind:kind, z:z, off:off, x:center(z)+off,
-        r: kind==='log'?1.3:(kind==='rock'?1.0:0.85)});
+      for (i=0;i<offs.length;i++){
+        var kind = kinds[Math.floor(r()*3)], oo = offs[i], blocked = false;
+        for (j=0;j<lapIces.length;j++){
+          var ic = lapIces[j];
+          if (z > ic.z-3 && z < ic.z+ic.len+8 && Math.abs(oo-ic.off) < 3.2) blocked = true;
+        }
+        if (!blocked) lapObs.push({kind:kind, z:z, off:oo, r: kind==='log'?1.3:(kind==='rock'?1.0:0.85)});
+      }
+      z += (13 + r()*12) * (1 - 0.28*z/LAP);
     }
-    z += (13 + r()*12) * (1 - 0.28*z/L);
-  }
-  for (z = -30; z < L+320; z += 11){
-    for (var s=-1; s<=1; s+=2){
-      var n = r() < 0.6 ? 2 : 1;
-      for (i=0;i<n;i++){
-        var zz = z + r()*10;
-        scenery.push({kind:'fir', z:zz, x:center(zz) + s*(HW + 2.5 + r()*16 + i*5), h:4.5 + r()*5});
+    for (z = (k === 0 ? -30 : 0); z < LAP + (last ? 320 : 0); z += 11){
+      for (var sd=-1; sd<=1; sd+=2){
+        var n = r() < 0.6 ? 2 : 1;
+        for (i=0;i<n;i++){
+          var zz = z + r()*10;
+          scenery.push({kind:'fir', z:zz+off, x:center(zz) + sd*(HW + 2.5 + r()*16 + i*5), h:4.5 + r()*5});
+        }
+      }
+      if (Math.round(z/11) % 2 === 0){
+        scenery.push({kind:'pole', z:z+off, x:center(z)-HW-0.3, side:-1});
+        scenery.push({kind:'pole', z:z+off, x:center(z)+HW+0.3, side:1});
       }
     }
-    if (Math.round(z/11) % 2 === 0){
-      scenery.push({kind:'pole', z:z, x:center(z)-HW-0.3, side:-1});
-      scenery.push({kind:'pole', z:z, x:center(z)+HW+0.3, side:1});
+    for (z = 120; z < LAP + (last ? 250 : 0); z += 170 + r()*90){
+      var cs = r()<0.5?-1:1;
+      scenery.push({kind:'cabin', z:z+off, x:center(z) + cs*(HW + 9 + r()*5), flip:cs});
     }
+    scenery.push({kind:'arch', z:off+LAP, x:center(LAP), label: last ? 'SOSIRE' : 'TURA ' + (k+2)});
+
+    /* urcusuri: fara obstacole si fara gheata pe ele, cu semn inainte */
+    function nearHill(a, b, before, after){
+      for (var q=0;q<hs.length;q++) if (b > hs[q][0]-before && a < hs[q][0]+hs[q][1]+after) return true;
+      return false;
+    }
+    lapObs = lapObs.filter(function(o){ return !nearHill(o.z, o.z, 12, 35); });
+    lapIces = lapIces.filter(function(c){ return !nearHill(c.z, c.z+c.len, 5, 10); });
+    for (i=0;i<hs.length;i++){
+      var zs = hs[i][0] - 100;
+      scenery.push({kind:'sign', z:zs+off, x:center(zs)-HW-1.3});
+      scenery.push({kind:'sign', z:zs+off, x:center(zs)+HW+1.3});
+    }
+    /* capcane */
+    var r2 = rngMake(MAP.seed + 99);
+    for (i=0;i<MAP.traps;i++){
+      var tz = LAP*(i+1)/(MAP.traps+1) + (r2()-0.5)*70, tk = i % 2 ? 'slick' : 'drift', tl = tk === 'slick' ? 12 : 8,
+          to = (r2()*2-1)*(HW-2.6), bad = tz < 200 || tz > LAP-120 || nearHill(tz, tz+tl, 20, 20);
+      for (j=0;j<lapIces.length;j++) if (tz+tl > lapIces[j].z-4 && tz < lapIces[j].z+lapIces[j].len+4) bad = true;
+      if (bad) continue;
+      lapTraps.push({kind:tk, z:tz, off:to, len:tl, w:4.6});
+      lapObs = lapObs.filter(function(o){ return !(o.z > tz-6 && o.z < tz+tl+6 && Math.abs(o.off-to) < 3.9); });
+    }
+    /* craci: deasupra unor busteni, de la un copac de pe margine; cine sare prea sus da cu capul */
+    var r3 = rngMake(MAP.seed + 7);
+    lapObs.forEach(function(o){
+      if (o.kind !== 'log' || r3() > 0.35) return;
+      var bs = o.off >= 0 ? 1 : -1, bz = o.z + 3, ex = center(bz) + bs*(HW + 1.2), tip = center(bz) + o.off - bs*1.7;
+      o.branch = true;
+      branches.push({z:bz+off, x0:Math.min(ex, tip), x1:Math.max(ex, tip)});
+      scenery.push({kind:'branch', z:bz+off, x:ex, dir:-bs, len:Math.abs(ex - tip)});
+    });
+    lapObs.forEach(function(o){ obstacles.push({id:id++, kind:o.kind, z:o.z+off, off:o.off, x:center(o.z)+o.off, r:o.r, branch:!!o.branch}); });
+    lapIces.forEach(function(c){ ices.push({z:c.z+off, off:c.off, len:c.len, w:c.w}); });
+    lapTraps.forEach(function(t){
+      traps.push({id:tid++, kind:t.kind, z:t.z+off, off:t.off, len:t.len, w:t.w, x:center(t.z+t.len/2)+t.off});
+      if (t.kind === 'drift') for (j=0;j<3;j++)
+        scenery.push({kind:'mound', z:t.z+off+2+j*2, x:center(t.z+2+j*2)+t.off+(j-1)*1.4});
+    });
   }
-  for (z = 120; z < L+250; z += 170 + r()*90){
-    var sd = r()<0.5?-1:1;
-    scenery.push({kind:'cabin', z:z, x:center(z) + sd*(HW + 9 + r()*5), flip:sd});
-  }
-  scenery.push({kind:'arch', z:L, x:center(L)});
-})();
+  L = LAP*laps;
+}
+buildTrack();
 
 /* ---------- concurenti ---------- */
 var DEFS = [
@@ -375,13 +505,15 @@ var STAT_LABELS = [['v','Viteză'],['a','Accelerare'],['g','Agilitate'],['j','Sa
 DEFS.forEach(function(d){ d.st = ST[d.kind]; });
 var me = 0;
 try { var sm = parseInt(localStorage.getItem('derdelus.char'), 10); if (sm >= 0 && sm < 4) me = sm; } catch(e){}
-var racers = [], player, state = 'menu', clock = 0, meterT = 0, shake = 0, camX = 0, camZ = -CAM_BACK;
+var racers = [], player, state = 'menu', clock = 0, meterT = 0, shake = 0, camX = 0, camZ = -CAM_BACK, camG = 0;
 var best = null, particles = [], flakes = [], finishOrder = [];
-try { var sv = localStorage.getItem('derdelus.best'); if (sv) best = parseFloat(sv) || null; } catch(e){}
+function bestKey(){ return mapIdx === 0 && laps === 1 ? 'derdelus.best' : 'derdelus.best.' + mapIdx + '.' + laps; }
+function loadBest(){ best = null; try { var sv = localStorage.getItem(bestKey()); if (sv) best = parseFloat(sv) || null; } catch(e){} }
+loadBest();
 
 function makeRacer(d, x){
   return {id:0, def:d, x:x, z:0, v:0, vx:0, y:0, vy:0, boost:0, stun:0, finished:false, time:0,
-    top: 34 + d.st.v*1.1, skill:1, lane:x*0.9, trail:[], lastTrail:0};
+    top: 34 + d.st.v*1.1, skill:1, lane:x*0.9, trail:[], lastTrail:0, walk:false, slip:0, slipDir:1, lapN:1};
 }
 function clearRaceFx(){
   clock = 0; particles = []; finishOrder = []; shake = 0;
@@ -425,7 +557,7 @@ function throttle(){
 var brakeHeld = false;
 function braking(){ return brakeHeld || keys.ArrowDown || keys.s || keys.S; }
 var keys = {}, touchSteer = 0, touching = false, swipeY = 0, swiped = false;
-function jump(r){ if (state === 'race' && r.y === 0 && !r.finished){ r.vy = 6 + r.def.st.j*0.55; r.y = 0.01; } }
+function jump(r){ if (state === 'race' && r.y === 0 && !r.finished && !r.walk){ r.vy = 6 + r.def.st.j*0.55; r.y = 0.01; } }
 function steerInput(){
   var k = 0;
   if (keys.ArrowLeft || keys.a || keys.A) k -= 1;
@@ -511,7 +643,7 @@ function showFinish(){
   state = 'done';
   if (mode === 'multi') mpPhase = 'done';
   finBest = best === null || player.time < best;
-  if (finBest){ best = player.time; try { localStorage.setItem('derdelus.best', String(best)); } catch(e){} }
+  if (finBest){ best = player.time; try { localStorage.setItem(bestKey(), String(best)); } catch(e){} }
   elFinish.hidden = false; elHud.hidden = true; elJump.hidden = true; elStick.hidden = true; stickReset();
   $('btnAgain').hidden = mode === 'multi';
   $('btnMenu').textContent = mode === 'multi' ? 'Înapoi în sală' : 'Meniu';
@@ -519,7 +651,7 @@ function showFinish(){
 }
 function renderFinish(){
   var order = ranking(), place = order.indexOf(player) + 1, n = racers.length;
-  var running = racers.some(function(r){ return !r.finished; });
+  var running = mode === 'multi' && racers.some(function(r){ return !r.finished; });
   $('finTitle').textContent = 'Locul ' + place;
   var msg = place === 1 ? (running ? 'Ești primul deocamdată.' : 'Ai câștigat cursa.')
     : (place === n && !running ? 'Ai ajuns ultimul. Pârtia rămâne aceeași, încearcă din nou.' : 'Aproape. Un start mai bun și ești primul.');
@@ -592,7 +724,7 @@ function mpSync(){
     }
     if (r.def !== defMap[p.peer]){ r.def = defMap[p.peer]; changed = true; }
     r.tx = num(s.x, -60, 60); r.tz = num(s.z, -10, L+300); r.ty = num(s.y, 0, 5);
-    r.v = num(s.v, 0, 70); r.vx = num(s.vx, -30, 30);
+    r.v = num(s.v, 0, 70); r.vx = num(s.vx, -30, 30); r.walk = s.w === 1;
     if (s.fin === 1 && !r.finished){ r.finished = true; r.time = num(s.t, 0, 3600); finishOrder.push(r); changed = true; }
   });
   for (var i=racers.length-1;i>=0;i--){
@@ -633,7 +765,8 @@ function sendPresence(){
   var o;
   if (mode === 'multi' && joined){
     o = {mp:1, rk:roomKey, j:myJ, lk:locked ? 1 : 0, n:nick, ch:me, st:mpPhase, g:myG, x:r2(player.x), z:r2(player.z),
-      v:r2(player.v), y:r2(player.y), vx:r2(player.vx), t:r2(player.time), fin:player.finished ? 1 : 0};
+      v:r2(player.v), y:r2(player.y), vx:r2(player.vx), t:r2(player.time), fin:player.finished ? 1 : 0,
+      w:player.walk ? 1 : 0, mi:mapIdx, lp:laps};
   } else {
     if (usingFb) return;
     o = {mp:0, st:'lobby', g:0};
@@ -645,7 +778,14 @@ function sendPresence(){
 setInterval(sendPresence, 100);
 function onPeersChanged(){
   buildDefs();
-  if (joined && roomLocked()) locked = true;            // inchiderea salii ramane si daca pleaca organizatorul
+  if (joined && roomLocked()) locked = true;
+  if (mode === 'multi' && joined && state === 'menu' && !amHost()){
+    var hp = hostPeer();
+    if (hp){
+      var hmi = Math.round(num(hp.p.presence.mi, 0, MAPS.length-1)), hlp = Math.max(1, Math.round(num(hp.p.presence.lp, 1, 5)));
+      if (hmi !== mapIdx || hlp !== laps) setTrack(hmi, hlp, false);
+    }
+  }            // inchiderea salii ramane si daca pleaca organizatorul
   if (mode === 'multi' && joined && mpPhase === 'lobby' && state === 'menu'){
     var ps = mpPeers();
     for (var i=0;i<ps.length;i++){
@@ -770,7 +910,52 @@ function netInit(){
   else if (window.claude && typeof window.claude.use === 'function') netClaude();
   else netMock();
 }
+function drawSketch(){
+  var c = $('mapSketch'), w = c.clientWidth, h = 64; if (!w) return;
+  var dpr = Math.min(window.devicePixelRatio || 1, 2), g = c.getContext('2d'), pad = 16, amp = MAP.amp[0] + MAP.amp[1];
+  c.width = Math.round(w*dpr); c.height = Math.round(h*dpr); g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,w,h);
+  function X(z){ return pad + z/LAP*(w - 2*pad); }
+  function Y(z){ return h/2 + centerOf(MAP, z)/amp*(h/2 - 12); }
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  for (var pass=0; pass<2; pass++){
+    g.lineWidth = pass ? 4 : 5; g.strokeStyle = pass ? '#f26a2e' : '#eef3fb';
+    g.beginPath(); var pen = false;
+    for (var z=0; z<=LAP; z+=10){
+      if (pass && !onHill(z)){ pen = false; continue; }
+      if (pen) g.lineTo(X(z), Y(z)); else { g.moveTo(X(z), Y(z)); pen = true; }
+    }
+    g.stroke();
+  }
+  g.fillStyle = '#2fb6a8'; g.beginPath(); g.arc(X(0), Y(0), 6, 0, 7); g.fill();
+  for (var i=0;i<2;i++) for (var j=0;j<3;j++){
+    g.fillStyle = (i+j) % 2 ? '#141a33' : '#eef3fb'; g.fillRect(X(LAP) - 4 + i*5, Y(LAP) - 8 + j*5, 5, 5);
+  }
+}
+var lapBtns = [];
+function trackUi(){
+  var canEdit = mode === 'single' || (joined && amHost());
+  $('trackBox').hidden = mode === 'multi' && !joined;
+  if ($('trackBox').hidden) return;
+  $('mapName').textContent = MAP.name;
+  $('mapPrev').disabled = !canEdit; $('mapNext').disabled = !canEdit;
+  var parts = [String(LAP).replace(/(\d)(\d{3})$/, '$1.$2') + ' m pe tură'];
+  if (MAP.hills.length) parts.push(MAP.hills.length === 1 ? 'un urcuș' : MAP.hills.length + ' urcușuri');
+  if (MAP.traps) parts.push(MAP.traps > 6 ? 'multe capcane' : 'câteva capcane');
+  if (!MAP.hills.length && !MAP.traps) parts.push('fără urcușuri și capcane');
+  $('mapInfo').textContent = parts.join(' · ') + (mode === 'multi' ? (canEdit ? '. Tu alegi harta și turele.' : '. Harta și turele le alege organizatorul.') : '.');
+  lapBtns.forEach(function(b, i){ b.disabled = !canEdit; b.setAttribute('aria-checked', i+1 === laps ? 'true' : 'false'); });
+  drawSketch();
+}
+function setTrack(mi, lp, save){
+  mapIdx = mi; laps = lp; MAP = MAPS[mi]; LAP = MAP.lap;
+  buildTrack(); loadBest();
+  if (save) try { localStorage.setItem('derdelus.track', mi + ',' + lp); } catch(e){}
+  if (state === 'menu') resetRace();
+  lastSent = ''; sendPresence(); mpUi();
+}
 function mpUi(){
+  if (state !== 'menu') return;
+  trackUi();
   var multi = mode === 'multi', box = $('mpBox'), btn = $('btnStart'), list = $('mpList'), status = $('mpStatus');
   $('modeSingle').setAttribute('aria-checked', multi ? 'false' : 'true');
   $('modeMulti').setAttribute('aria-checked', multi ? 'true' : 'false');
@@ -832,6 +1017,25 @@ $('nick').addEventListener('input', mpUi);
 $('roomName').value = roomName;
 $('roomName').addEventListener('input', mpUi);
 $('btnLeave').addEventListener('click', leaveRoom);
+function sndUi(){ $('sndBtn').textContent = soundOn ? 'pornit' : 'oprit'; $('sndBtn').setAttribute('aria-checked', soundOn ? 'true' : 'false'); }
+$('sndBtn').addEventListener('click', function(){
+  soundOn = !soundOn; try { localStorage.setItem('derdelus.sound', soundOn ? '1' : '0'); } catch(e){}
+  sndUi(); if (soundOn) sayOuch(DEFS[me].kind, 0.8);
+});
+sndUi();
+function canPickTrack(){ return state === 'menu' && (mode === 'single' || (joined && amHost())); }
+$('mapPrev').addEventListener('click', function(){ if (canPickTrack()) setTrack((mapIdx + MAPS.length - 1) % MAPS.length, laps, true); });
+$('mapNext').addEventListener('click', function(){ if (canPickTrack()) setTrack((mapIdx + 1) % MAPS.length, laps, true); });
+[1,2,3,4,5].forEach(function(n){
+  var b = document.createElement('button'); b.type = 'button'; b.className = 'seg lapBtn'; b.setAttribute('role','radio'); b.textContent = String(n);
+  b.addEventListener('click', function(){ if (canPickTrack()) setTrack(mapIdx, n, true); });
+  $('lapRow').appendChild(b); lapBtns.push(b);
+});
+try {
+  var tr0 = String(localStorage.getItem('derdelus.track') || '').split(',');
+  var tm = parseInt(tr0[0], 10), tl = parseInt(tr0[1], 10);
+  if (tm >= 0 && tm < MAPS.length && tl >= 1 && tl <= 5 && (tm !== 0 || tl !== 1)) setTrack(tm, tl, false);
+} catch(e){}
 $('btnMenu').addEventListener('click', toMenu);
 $('btnStart').addEventListener('click', startPressed);
 $('btnPush').addEventListener('click', push);
@@ -950,6 +1154,9 @@ mpUi();
 /* ---------- simulare ---------- */
 function stepRacer(r, steer, dt){
   var prevZ = r.z, c = center(r.z), d = r.x - c, st = r.def.st;
+  if (r.slip > 0){ r.slip -= dt; steer = r.slipDir*0.9; }
+  if (r.walk) steer *= 0.4;
+  var hill = !r.finished && onHill(r.z);
   var th = r === player ? throttle() : 1;
   var vmax = r.top * (0.7 + 0.3*Math.max(0, th));
   if (r !== player) vmax += clamp((player.z - r.z)/40, -2.5, 2.5);
@@ -958,7 +1165,14 @@ function stepRacer(r, steer, dt){
   if (offTrack) vmax = 10 + st.r*1.5;
   if (r.finished) vmax = 0;
   if (r.stun > 0) r.stun -= dt;
-  if (r === player && !r.finished && r.y === 0 && r.v > 8 && th < 0){ r.v = Math.max(8, r.v - (10 + st.b*4)*(-th)*dt); r.boost = 0; }
+  if (r.walk){
+    r.v = 6 + st.r*0.3; r.boost = 0;
+    if (!hill){ r.walk = false; r.v = 10; if (r === player) toast('Înapoi pe sanie!'); }
+  } else if (hill && r.y === 0){
+    r.v -= (8 - st.a*0.3 + (r === player && th < 0 ? 12 : 0))*dt; r.boost = 0;
+    if (r.v < 5){ r.walk = true; burst(r, 8); if (r === player) toast('Pe jos!'); }
+  }
+  else if (r === player && !r.finished && r.y === 0 && r.v > 8 && th < 0){ r.v = Math.max(8, r.v - (10 + st.b*4)*(-th)*dt); r.boost = 0; }
   else if (r.v < vmax) r.v = Math.min(vmax, r.v + (r.boost > 0 ? 22 : 4.5 + st.a*0.9)*dt);
   else r.v = Math.max(vmax, r.v - (r.finished ? 16 : (offTrack ? 30 : 5))*dt - (r.v-vmax)*1.2*dt);
   var vxT = steer * (4.6 + st.g*0.8 + r.v*(0.10 + 0.013*st.g));
@@ -979,6 +1193,36 @@ function stepRacer(r, steer, dt){
         if (r.boost <= 0 && r === player) toast('Gheață!');
         r.boost = 1.3;
       }
+    }
+    for (i=0;i<traps.length;i++){
+      var tp = traps[i];
+      if (r.y === 0 && r.z > tp.z && r.z < tp.z+tp.len && Math.abs(d - tp.off) < tp.w/2){
+        if (tp.kind === 'drift'){
+          var fl = 9 + st.r*1.5;
+          if (r.v > fl){ if (r === player && r.v > fl + 6) toast('Troian!'); r.v = Math.max(fl, r.v - 70*dt); burst(r, 2); }
+          r.boost = 0;
+        } else if (r.slip <= 0 && r.lastSlick !== tp.id){
+          r.lastSlick = tp.id; r.slip = 1.5 - 0.12*st.r; r.slipDir = Math.random() < 0.5 ? -1 : 1; r.boost = 0;
+          if (r === player) toast('Polei!');
+        }
+      }
+    }
+    if (r.y > 0.9){
+      for (i=0;i<branches.length;i++){
+        var br = branches[i];
+        if (br.z >= prevZ && br.z < r.z && r.x > br.x0 && r.x < br.x1){
+          r.v *= 0.88; if (r.vy > -3) r.vy = -3;
+          for (var bq=0;bq<10;bq++) particles.push({x:r.x + (Math.random()-0.5)*1.5, y:r.y + 2 + Math.random()*0.6, z:r.z + Math.random(),
+            vx:(Math.random()-0.5)*5, vy:Math.random()*2, life:0.6 + Math.random()*0.3});
+          if (r === player){ toast('Au! Craca!'); shake = reduceMotion ? 0 : 0.2; sayOuch(r.def.kind, 1); }
+          else if (Math.abs(r.z - player.z) < 30) sayOuch(r.def.kind, 0.3);
+          break;
+        }
+      }
+    }
+    if (r === player){
+      var ln = Math.min(laps, Math.floor(r.z/LAP) + 1);
+      if (ln > r.lapN){ r.lapN = ln; toast('Tura ' + ln + ' din ' + laps); }
     }
     if (r.stun <= 0){
       for (i=0;i<obstacles.length;i++){
@@ -1018,10 +1262,22 @@ function aiSteer(r){
     if (o.z > r.z + look) break;
     if (hash2(o.id, r.id + 3) > r.skill) continue;       // neatentie: nu-l vede
     if (Math.abs(o.x - target) < o.r + 1.5 || Math.abs(o.x - r.x) < o.r + 1.3){
-      if (o.kind === 'log'){ if (o.z - r.z < r.v*0.32 + 1) jump(r); break; }
+      if (o.kind === 'log' && !o.branch){ if (o.z - r.z < r.v*0.32 + 1) jump(r); break; }
       var dir = (r.x - o.x) >= 0 ? 1 : -1;
       if (Math.abs(o.off + dir*(o.r + 1.9)) > HW - 0.6) dir = -dir;
       target = o.x + dir*(o.r + 1.9);
+      break;
+    }
+  }
+  for (i=0;i<traps.length;i++){
+    var tp = traps[i];
+    if (tp.z + tp.len < r.z) continue;
+    if (tp.z > r.z + look) break;
+    if (hash2(tp.id + 50, r.id + 3) > r.skill) continue;
+    if (Math.abs(tp.x - target) < tp.w/2 + 1 || Math.abs(tp.x - r.x) < tp.w/2 + 0.8){
+      var td = (r.x - tp.x) >= 0 ? 1 : -1;
+      if (Math.abs(tp.off + td*(tp.w/2 + 1.6)) > HW - 0.6) td = -td;
+      target = tp.x + td*(tp.w/2 + 1.6);
       break;
     }
   }
@@ -1061,7 +1317,7 @@ function update(dt){
     if (p.life <= 0){ particles.splice(k,1); continue; }
     p.x += p.vx*dt; p.y += p.vy*dt; p.vy -= 12*dt; if (p.y < 0) p.y = 0;
   }
-  camZ = player.z - CAM_BACK;
+  camZ = player.z - CAM_BACK; camG = hgt(player.z);
   camX += (player.x - camX) * Math.min(1, 6*dt);
 }
 
@@ -1089,9 +1345,22 @@ window.addEventListener('resize', resize);
 function proj(x, z, y){
   var dz = z - camZ; if (dz < 0.6) return null;
   var s = F/dz;
-  return {x: W/2 + (x - camX)*s, y: HOR + (CAM_H - (y||0))*s, s:s, dz:dz};
+  return {x: W/2 + (x - camX)*s, y: HOR + (CAM_H + camG - hgt(z) - (y||0))*s, s:s, dz:dz};
 }
+/* linia de creasta: ce e dincolo de un urcus nu se deseneaza peste el */
+var sky = [], skyOn = false;
+function buildSky(){
+  skyOn = MAP.hills.length > 0; if (!skyOn) return;
+  var m = 1e9; sky.length = 0;
+  for (var i=0; i<=DRAW/4+1; i++){
+    sky[i] = m;
+    var dz = Math.max(0.8, i*4), y = HOR + (CAM_H + camG - hgt(camZ + dz))*F/dz;
+    if (y < m) m = y;
+  }
+}
+function hiddenAt(p){ return skyOn && p.y > sky[Math.max(0, Math.min(sky.length-1, Math.floor(p.dz/4)))] + 3; }
 function mix(a,b,t){ return 'rgb(' + Math.round(a[0]+(b[0]-a[0])*t) + ',' + Math.round(a[1]+(b[1]-a[1])*t) + ',' + Math.round(a[2]+(b[2]-a[2])*t) + ')'; }
+var OFFSNOW = [200,210,239], UP_A = [246,226,214], UP_B = [238,212,200], SLICK = [70,92,150], DRIFT = [255,255,255];
 var SNOW_A = [240,245,252], SNOW_B = [224,233,248], FOG = [226,190,205], BANK = [168,184,224], ICE = [150,214,240];
 function fogT(dz){ return Math.pow(clamp(dz/DRAW, 0, 1), 1.6); }
 
@@ -1099,7 +1368,7 @@ function quad(z0, z1, xl0, xr0, xl1, xr1, fill){
   var d0 = z0 - camZ, d1 = z1 - camZ;
   if (d1 < 0.7) return;
   if (d0 < 0.7){ var t = (0.7 - d0)/(d1 - d0); xl0 += (xl1-xl0)*t; xr0 += (xr1-xr0)*t; d0 = 0.7; }
-  var s0 = F/d0, s1 = F/d1, y0 = HOR + CAM_H*s0, y1 = HOR + CAM_H*s1;
+  var s0 = F/d0, s1 = F/d1, y0 = HOR + (CAM_H + camG - hgt(camZ + d0))*s0, y1 = HOR + (CAM_H + camG - hgt(camZ + d1))*s1;
   ctx.fillStyle = fill;
   ctx.beginPath();
   ctx.moveTo(W/2 + (xl0-camX)*s0, y0 + 0.6); ctx.lineTo(W/2 + (xr0-camX)*s0, y0 + 0.6);
@@ -1131,16 +1400,37 @@ function drawGround(){
   var g = ctx.createLinearGradient(0,HOR,0,H);
   g.addColorStop(0, mix(FOG,FOG,0)); g.addColorStop(0.25,'rgb(196,204,236)'); g.addColorStop(1,'rgb(206,217,242)');
   ctx.fillStyle = g; ctx.fillRect(0,HOR,W,H-HOR);
+  buildSky();
   var step = 4, zFar = Math.floor((camZ + DRAW)/step)*step, z, i;
   for (z = zFar; z > camZ - step; z -= step){
     var z1 = z + step, c0 = center(z), c1 = center(z1), dz = z + step/2 - camZ, t = fogT(dz);
-    var even = (Math.floor(z/8) % 2 + 2) % 2 === 0;
+    var even = (Math.floor(z/8) % 2 + 2) % 2 === 0, up = skyOn && onHill(z + 2);
+    if (skyOn && z1 - camZ > 0.7){
+      var dn = Math.max(0.7, z - camZ), ya = HOR + (CAM_H + camG - hgt(camZ + dn))*F/dn, yb = HOR + (CAM_H + camG - hgt(z1))*F/(z1 - camZ);
+      ctx.fillStyle = mix(OFFSNOW, FOG, t); ctx.fillRect(0, yb - 0.6, W, ya - yb + 1.2);
+    }
     quad(z, z1, c0-HW-0.9, c0+HW+0.9, c1-HW-0.9, c1+HW+0.9, mix(BANK, FOG, t));
-    quad(z, z1, c0-HW, c0+HW, c1-HW, c1+HW, mix(even?SNOW_A:SNOW_B, FOG, t));
+    quad(z, z1, c0-HW, c0+HW, c1-HW, c1+HW, mix(up ? (even?UP_A:UP_B) : (even?SNOW_A:SNOW_B), FOG, t));
+  }
+  for (i=0;i<traps.length;i++){
+    var tp = traps[i];
+    if (tp.z + tp.len < camZ || tp.z > camZ + DRAW) continue;
+    var tpp = proj(tp.x, tp.z); if (tpp && hiddenAt(tpp)) continue;
+    for (z = tp.z; z < tp.z + tp.len; z += 4){
+      var ze = Math.min(z+4, tp.z+tp.len), ta = center(z)+tp.off, tb = center(ze)+tp.off, tf = fogT(z-camZ);
+      if (tp.kind === 'slick'){
+        quad(z, ze, ta-tp.w/2, ta+tp.w/2, tb-tp.w/2, tb+tp.w/2, mix(SLICK, FOG, tf));
+        quad(z+1, z+1.5, ta-1.4, ta+0.4, tb-1.4, tb+0.4, 'rgba(255,255,255,.55)');
+      } else {
+        quad(z, ze, ta-tp.w/2, ta+tp.w/2, tb-tp.w/2, tb+tp.w/2, mix(BANK, FOG, tf));
+        quad(z, ze, ta-tp.w/2+0.3, ta+tp.w/2-0.3, tb-tp.w/2+0.3, tb+tp.w/2-0.3, mix(DRIFT, FOG, tf));
+      }
+    }
   }
   for (i=0;i<ices.length;i++){
     var ic = ices[i];
     if (ic.z + ic.len < camZ || ic.z > camZ + DRAW) continue;
+    var icp = proj(center(ic.z)+ic.off, ic.z); if (icp && hiddenAt(icp)) continue;
     for (z = ic.z; z < ic.z + ic.len; z += 4){
       var a = center(z)+ic.off, b = center(z+4)+ic.off;
       quad(z, z+4, a-ic.w/2, a+ic.w/2, b-ic.w/2, b+ic.w/2, mix(ICE, FOG, fogT(z-camZ)));
@@ -1193,11 +1483,34 @@ var SPR = {
     ctx.fillStyle = '#5a3a2c'; ctx.fillRect(-1.2, -2.1, 0.1, 1.1); ctx.fillRect(1.2, -2.1, 0.1, 1.1);
     ctx.fillStyle = '#44291f'; ctx.fillRect(1.2, -5.2, 0.6, 1.4);
   },
-  arch: function(){
+  sign: function(){
+    ctx.fillStyle = '#39406b'; ctx.fillRect(-0.07, -2.2, 0.14, 2.2);
+    tri(-0.9, -2.0, 0.9, -2.0, 0, -3.6, '#141a33'); tri(-0.68, -2.12, 0.68, -2.12, 0, -3.36, '#ffd23a');
+    ctx.fillStyle = '#141a33'; ctx.fillRect(-0.07, -3.0, 0.14, 0.5); ctx.fillRect(-0.07, -2.4, 0.14, 0.14);
+  },
+  branch: function(o){
+    var d = o.dir, n = o.len;
+    shadow(0.7);
+    ctx.fillStyle = '#3a2a26'; ctx.fillRect(-0.24, -5.6, 0.48, 5.6);
+    ctx.strokeStyle = '#3a2a26'; ctx.lineCap = 'round';
+    ctx.lineWidth = 0.18; ctx.beginPath();
+    ctx.moveTo(0, -4.6); ctx.lineTo(-d*1.3, -6.2); ctx.moveTo(0, -5.4); ctx.lineTo(d*0.9, -6.9); ctx.moveTo(0, -5.5); ctx.lineTo(-d*0.5, -7.1); ctx.stroke();
+    ctx.lineWidth = 0.34; ctx.beginPath(); ctx.moveTo(0, -3.6); ctx.quadraticCurveTo(d*n*0.5, -4.1, d*n, -3.2); ctx.stroke();
+    ctx.lineWidth = 0.1; ctx.beginPath();
+    ctx.moveTo(d*n*0.55, -3.78); ctx.lineTo(d*n*0.6, -3.1); ctx.moveTo(d*n*0.8, -3.5); ctx.lineTo(d*n*0.86, -2.95);
+    ctx.moveTo(d*n, -3.2); ctx.lineTo(d*(n + 0.5), -2.9); ctx.stroke();
+    ctx.strokeStyle = '#eef3fb'; ctx.lineWidth = 0.13; ctx.beginPath();
+    ctx.moveTo(d*n*0.12, -3.86); ctx.quadraticCurveTo(d*n*0.5, -4.3, d*n*0.95, -3.45); ctx.stroke();
+  },
+  mound: function(){
+    ctx.fillStyle = '#b9c6e6'; ctx.beginPath(); ctx.ellipse(0.1, -0.02, 1.25, 0.62, 0, Math.PI, 0); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.ellipse(-0.05, -0.02, 1.15, 0.58, 0, Math.PI, 0); ctx.fill();
+  },
+  arch: function(o){
     ctx.fillStyle = '#39406b'; ctx.fillRect(-HW-0.5, -6, 0.5, 6); ctx.fillRect(HW, -6, 0.5, 6);
     ctx.fillStyle = '#f26a2e'; ctx.fillRect(-HW-0.5, -6.6, 2*HW+1, 1.7);
     ctx.fillStyle = '#eef3fb'; ctx.font = '800 1.25px "Bricolage Grotesque", "Trebuchet MS", sans-serif';
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('SOSIRE', 0, -5.7);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText((o && o.label) || 'SOSIRE', 0, -5.7);
   },
   snowman: function(){
     shadow(0.95);
@@ -1234,10 +1547,23 @@ function drawRacer(r, front){
   else {
     shadow(0.8 * (1 - Math.min(0.5, r.y*0.3)));
     ctx.translate(0, -r.y);
-    ctx.rotate(lean + wob - (r.y > 0 ? 0 : 0));
-    ctx.fillStyle = '#44291f'; ctx.fillRect(-0.5, -0.2, 0.09, 0.2); ctx.fillRect(0.41, -0.2, 0.09, 0.2);
-    ctx.fillStyle = '#c99a6b'; ctx.fillRect(-0.62, -0.36, 1.24, 0.18);
-    ctx.fillStyle = '#8a6243'; ctx.fillRect(-0.62, -0.22, 1.24, 0.05);
+    ctx.rotate(lean + wob + (r.slip > 0 ? Math.sin(r.slip*13)*0.55 : 0));
+    if (r.walk){
+      /* pe jos: sania ramane in urma, trasa de sfoara; personajul paseste */
+      var ph = Math.sin(r.z*2.4);
+      ctx.save(); ctx.translate(0.95, 0.12); ctx.scale(0.85, 0.85);
+      ctx.fillStyle = '#44291f'; ctx.fillRect(-0.5, -0.2, 0.09, 0.2); ctx.fillRect(0.41, -0.2, 0.09, 0.2);
+      ctx.fillStyle = '#c99a6b'; ctx.fillRect(-0.62, -0.36, 1.24, 0.18);
+      ctx.restore();
+      ctx.strokeStyle = '#8a6243'; ctx.lineWidth = 0.05; ctx.beginPath(); ctx.moveTo(0.5, -0.2); ctx.lineTo(0.2, -0.95); ctx.stroke();
+      ctx.fillStyle = d.fur;
+      ctx.fillRect(-0.3, -0.4, 0.2, 0.4 - Math.max(0, ph)*0.14); ctx.fillRect(0.1, -0.4, 0.2, 0.4 - Math.max(0, -ph)*0.14);
+      ctx.translate(0, -0.06 - Math.abs(ph)*0.05);
+    } else {
+      ctx.fillStyle = '#44291f'; ctx.fillRect(-0.5, -0.2, 0.09, 0.2); ctx.fillRect(0.41, -0.2, 0.09, 0.2);
+      ctx.fillStyle = '#c99a6b'; ctx.fillRect(-0.62, -0.36, 1.24, 0.18);
+      ctx.fillStyle = '#8a6243'; ctx.fillRect(-0.62, -0.22, 1.24, 0.05);
+    }
   }
   if (r.boost > 0){ tri(-0.4,-0.2, -0.1,-0.2, -0.25, 0.5+Math.random()*0.3, '#ffd08a'); tri(0.1,-0.2, 0.4,-0.2, 0.25, 0.5+Math.random()*0.3, '#ffd08a'); }
   if (d.kind === 'fox'){
@@ -1282,7 +1608,8 @@ function render(){
     o = list[i];
     var p = proj(o.x, o.z); if (!p) continue;
     if (o.kind === 'arch' && p.dz < 5) continue;
-    var half = (o.kind === 'arch' ? HW+1 : 4) * p.s;
+    if (hiddenAt(p)) continue;
+    var half = (o.kind === 'arch' ? HW+1 : (o.kind === 'branch' ? o.len + 1 : 4)) * p.s;
     if (p.x + half < -20 || p.x - half > W+20) continue;
     ctx.save();
     ctx.globalAlpha = clamp((DRAW - p.dz)/70, 0, 1);
@@ -1344,7 +1671,7 @@ function hud(){
   if (player.finished) place = ranking().indexOf(player) + 1;
   $('place').textContent = place;
   $('speed').textContent = Math.round(player.v*3.6);
-  $('time').textContent = fmt(player.finished ? player.time : clock);
+  $('time').textContent = fmt(player.finished ? player.time : clock) + (laps > 1 ? ' · tura ' + Math.min(laps, Math.floor(Math.max(0, player.z)/LAP) + 1) + '/' + laps : '');
 }
 
 /* ---------- bucla ---------- */
@@ -1354,7 +1681,7 @@ function frame(t){
   update(dt); render(); hud();
   requestAnimationFrame(frame);
 }
-window.__game = {get racers(){ return racers; }, get mp(){ return {mode:mode, phase:mpPhase, net:netState, peers:mpPeers().length, joined:joined, locked:locked, host:amHost()}; },get state(){ return state; }, get player(){ return player; }, toLaunch:toLaunch, push:push, jump:function(){ jump(player); }};
+window.__game = {cx:function(z){ return center(z); }, setTrack:function(a,b){ setTrack(a,b,false); }, get branches(){ return branches.map(function(b){ return [Math.round(b.z), +((b.x0+b.x1)/2).toFixed(1)]; }); }, get track(){ return {map:mapIdx, laps:laps, L:L, LAP:LAP, obs:obstacles.length, traps:traps.map(function(t){ return [t.kind, Math.round(t.z), +t.x.toFixed(1)]; }), hills:MAP.hills}; },get racers(){ return racers; }, get mp(){ return {mode:mode, phase:mpPhase, net:netState, peers:mpPeers().length, joined:joined, locked:locked, host:amHost()}; },get state(){ return state; }, get player(){ return player; }, toLaunch:toLaunch, push:push, jump:function(){ jump(player); }};
 resetRace(); resize(); drawPortraits();
 requestAnimationFrame(frame);
 })();
