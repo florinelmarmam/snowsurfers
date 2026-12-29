@@ -253,6 +253,7 @@ button:disabled{opacity:.45;cursor:default}
         <li><b>Scopul:</b> treci primul linia de sosire, după 1.600 de metri, înaintea celor trei adversari.</li>
         <li><b>Buștenii</b> se pot sări cu orice personaj. <b>Bolovanii</b> îi sare doar Iepurele. <b>Oamenii de zăpadă</b> și brazii se ocolesc.</li>
         <li><b>Crăcile:</b> deasupra unor bușteni atârnă craca unui copac de pe margine. Dacă sari acolo prea sus, dai cu capul de ea și pierzi puțin din viteză. O vezi din timp, deci poți ocoli bușteanul.</li>
+        <li><b>Mutre și voci:</b> personajele țipă la lovituri, strigă „iupii" când sar un buștean, se strâmbă și se ceartă când sunt alături, râd când depășesc și bombăne când sunt depășite. La final fac plecăciuni. Sunetul se oprește din butonul de mai sus.</li>
         <li><b>O lovitură</b> îți taie o mare parte din viteză și te amețește circa o secundă.</li>
         <li><b>Fâșiile albastre de gheață</b> îți dau un plus de viteză pentru puțin peste o secundă. În aer nu le prinzi.</li>
         <li><b>Zăpada mare</b> de dincolo de stegulețe te frânează puternic.</li>
@@ -345,23 +346,184 @@ function audio(){
   if (AC.state === 'suspended'){ try { AC.resume(); } catch(e){} }
   return AC;
 }
-function syll(ac, t, dur, f0, f1, formant, vol){
-  var o = ac.createOscillator(), bp = ac.createBiquadFilter(), g = ac.createGain();
-  o.type = 'sawtooth'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(40, f1), t + dur);
-  bp.type = 'bandpass'; bp.frequency.setValueAtTime(formant, t); bp.Q.value = 3;
-  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.001, vol), t + 0.015);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.connect(bp); bp.connect(g); g.connect(ac.destination);
-  o.start(t); o.stop(t + dur + 0.02);
-}
-function sayOuch(kind, vol){
-  var ac = audio(); if (!ac) return;
-  var f = VOICE[kind] || 300, t = ac.currentTime + 0.01, i;
-  syll(ac, t, 0.17, f*1.3, f*2.5, 1500, 0.5*vol);                       // tipat de surpriza
-  for (i=0;i<5;i++){                                                    // bombaneala suparata
-    var k = 1.05 - 0.07*i;
-    syll(ac, t + 0.26 + i*0.115, 0.1, f*k*(0.9 + Math.random()*0.25), f*(k - 0.2), 450 + Math.random()*1500, 0.38*vol);
+/* voce: sursa "glotala" (dinte de fierastrau) trecuta prin trei formanti de vocala, ca la vorbire */
+var VOW = {a:[800,1250,2600], e:[500,1800,2500], i:[300,2300,3000], o:[480,850,2500], u:[330,750,2300], x:[550,1400,2500]};
+var TRACT = {fox:1.12, hare:1.3, wolf:0.92, badger:0.8};
+var master = null, noiseBuf = null, raspCurve = null, ouchStyle = 1;
+function out(ac){
+  if (!master){
+    var cmp = ac.createDynamicsCompressor(); master = ac.createGain(); master.gain.value = 0.9;
+    master.connect(cmp); cmp.connect(ac.destination);
+    noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+    var nd = noiseBuf.getChannelData(0); for (var i=0;i<nd.length;i++) nd[i] = Math.random()*2 - 1;
+    raspCurve = new Float32Array(256); for (i=0;i<256;i++){ var x = i/127.5 - 1; raspCurve[i] = Math.tanh(x*6); }
   }
+  return master;
+}
+/* o = {d:durata, p:[[fractie,frecventa]...], v:'au' (vocala de inceput si de sfarsit), vol, trem:Hz, rasp, vib:Hz, tract} */
+function vox(ac, t, o){
+  var dst = out(ac), osc = ac.createOscillator(), env = ac.createGain(), k = o.tract || 1, i, src = osc;
+  osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(o.p[0][1], t);
+  for (i=1;i<o.p.length;i++) osc.frequency.exponentialRampToValueAtTime(Math.max(40, o.p[i][1]), t + o.d*o.p[i][0]);
+  if (o.vib){
+    var lf = ac.createOscillator(), lg = ac.createGain(); lf.frequency.value = o.vib; lg.gain.value = o.p[0][1]*0.05;
+    lf.connect(lg); lg.connect(osc.frequency); lf.start(t); lf.stop(t + o.d + 0.05);
+  }
+  if (o.rasp){ var ws = ac.createWaveShaper(); ws.curve = raspCurve; osc.connect(ws); src = ws; }
+  var vs = o.v.length > 1 ? o.v : o.v + o.v, gains = [1, 0.7, 0.35], j;      /* 'iui' = vocala aluneca prin i, u, i */
+  for (i=0;i<3;i++){
+    var bp = ac.createBiquadFilter(), g = ac.createGain();
+    bp.type = 'bandpass'; bp.Q.value = 5 + i*2;
+    bp.frequency.setValueAtTime(VOW[vs.charAt(0)][i]*k, t);
+    for (j=1;j<vs.length;j++) bp.frequency.linearRampToValueAtTime(VOW[vs.charAt(j)][i]*k, t + o.d*j/(vs.length-1));
+    g.gain.value = gains[i]; src.connect(bp); bp.connect(g); g.connect(env);
+  }
+  var vol = o.vol || 0.6;
+  env.gain.setValueAtTime(0.0001, t); env.gain.exponentialRampToValueAtTime(vol, t + (o.att || Math.min(0.02, o.d*0.2)));
+  env.gain.setValueAtTime(vol, t + o.d*0.7); env.gain.exponentialRampToValueAtTime(0.0001, t + o.d);
+  var last = env;
+  if (o.trem){                                   /* "rrr": volumul bate de 25-30 de ori pe secunda */
+    var tg = ac.createGain(), tl = ac.createOscillator(), tm = ac.createGain();
+    tg.gain.value = 0.55; tl.type = 'square'; tl.frequency.value = o.trem; tm.gain.value = 0.45;
+    tl.connect(tm); tm.connect(tg.gain); env.connect(tg); last = tg; tl.start(t); tl.stop(t + o.d + 0.05);
+  }
+  if (o.roll){                                   /* "r" in mijlocul sunetului: doua batai scurte, fara sa se opreasca vocea */
+    var rg = ac.createGain(), rt = t + o.d*o.roll; rg.gain.setValueAtTime(1, t);
+    for (i=0;i<2;i++){
+      rg.gain.setValueAtTime(1, rt + i*0.036); rg.gain.linearRampToValueAtTime(0.3, rt + i*0.036 + 0.012);
+      rg.gain.linearRampToValueAtTime(1, rt + i*0.036 + 0.03);
+    }
+    last.connect(rg); last = rg;
+  }
+  last.connect(dst); osc.start(t); osc.stop(t + o.d + 0.05);
+}
+function puff(ac, t, d, freq, vol){             /* suflu: zgomot filtrat, pentru icnet */
+  var n = ac.createBufferSource(), bp = ac.createBiquadFilter(), g = ac.createGain();
+  n.buffer = noiseBuf || (out(ac), noiseBuf); bp.type = 'bandpass'; bp.frequency.value = freq; bp.Q.value = 1.2;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + d*0.3); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+  n.connect(bp); bp.connect(g); g.connect(out(ac)); n.start(t); n.stop(t + d + 0.02);
+}
+function gibber(ac, t, f, k, n, vol, speed){    /* bombaneala: silabe scurte, cu vocale amestecate, ton care coboara */
+  var vs = 'aeioux', i;
+  for (i=0;i<n;i++){
+    var d = (0.085 + Math.random()*0.05)/speed, acc = (i % 3 === 0 ? 1.35 : 1.05) - 0.03*i, lastOne = i === n-1;
+    if (lastOne) d *= 2.2;
+    vox(ac, t, {d:d, p:[[0, f*acc*1.1], [0.35, f*acc*1.25], [1, f*acc*(lastOne ? 0.6 : 0.9)]],
+      v:vs.charAt(Math.floor(Math.random()*6)) + vs.charAt(Math.floor(Math.random()*6)), vol:vol*(lastOne ? 1.1 : 0.85), rasp:true, tract:k});
+    t += d + 0.035/speed;
+  }
+  return t;
+}
+function sayOuch(kind, vol, style){
+  var ac = audio(); if (!ac) return;
+  out(ac);
+  var f = VOICE[kind] || 300, k = TRACT[kind] || 1, t = ac.currentTime + 0.02, st = style || ouchStyle;
+  if (st === 1){          /* "AU!" + maraiala "grrr" + bombaneala */
+    vox(ac, t, {d:0.3, p:[[0, f*1.5], [0.18, f*2.7], [1, f*1.3]], v:'au', vol:0.9*vol, tract:k});
+    vox(ac, t + 0.36, {d:0.42, p:[[0, f*0.8], [1, f*0.6]], v:'xx', vol:0.7*vol, trem:28, rasp:true, tract:k});
+    gibber(ac, t + 0.84, f*0.9, k, 4, 0.6*vol, 1);
+  } else if (st === 2){   /* icnet + vaiet lung care coboara + "hmpf" */
+    puff(ac, t, 0.11, 2500*k, 0.5*vol);
+    vox(ac, t + 0.02, {d:0.1, p:[[0, f*2.4], [1, f*3.2]], v:'ii', vol:0.7*vol, tract:k});
+    vox(ac, t + 0.17, {d:0.62, p:[[0, f*2.3], [0.25, f*2.1], [1, f*0.95]], v:'ao', vol:0.85*vol, vib:7, tract:k});
+    puff(ac, t + 0.9, 0.14, 900*k, 0.45*vol);
+    vox(ac, t + 0.9, {d:0.16, p:[[0, f*0.9], [1, f*0.6]], v:'xx', vol:0.6*vol, rasp:true, tract:k});
+  } else {                /* "OAU!" + cearta rapida, tot mai nervoasa */
+    vox(ac, t, {d:0.26, p:[[0, f*1.3], [0.3, f*2.4], [1, f*1.6]], v:'oa', vol:0.9*vol, tract:k});
+    gibber(ac, t + 0.3, f*1.25, k, 8, 0.7*vol, 1.35);
+  }
+}
+/* ---------- restul vocilor: ras, bombaneala (cand e depasit), rastit ---------- */
+/* ras pe silabe clare "ha" / "hi": un "h" soptit prin aceeasi vocala, apoi vocala cantata, apoi pauza */
+var LAUGH = {fox:{v:'i', f:350, rate:6.2, n:6, g:1.7}, hare:{v:'i', f:470, rate:7.6, n:7, g:1.9}, wolf:{v:'a', f:205, rate:5.0, n:5, g:1}, badger:{v:'a', f:135, rate:4.0, n:4, g:1.1}};
+/* "h" romanesc: suflu moale din gat, fara atac brusc si fara suierat (altfel se aude "ch") */
+function whisper(ac, t, d, v, k, vol){
+  var n = ac.createBufferSource(), lp = ac.createBiquadFilter(), env = ac.createGain(), F = VOW[v], i,
+      fr = [F[0]*k, Math.min(F[1], 1300)*k], gains = [1, 0.45];
+  n.buffer = noiseBuf; lp.type = 'lowpass'; lp.frequency.value = 1500*k; lp.Q.value = 0.5; n.connect(lp);
+  for (i=0;i<2;i++){
+    var bp = ac.createBiquadFilter(), g = ac.createGain();
+    bp.type = 'bandpass'; bp.Q.value = 1.4; bp.frequency.value = fr[i]; g.gain.value = gains[i];
+    lp.connect(bp); bp.connect(g); g.connect(env);
+  }
+  env.gain.setValueAtTime(0, t); env.gain.linearRampToValueAtTime(vol, t + d);     /* creste lin, fara pocnet */
+  env.gain.linearRampToValueAtTime(0, t + d + 0.06);                               /* se stinge sub vocala */
+  env.connect(out(ac)); n.start(t, Math.random()*0.5); n.stop(t + d + 0.08);
+}
+function sayLaugh(kind, vol){
+  var ac = audio(); if (!ac) return;
+  out(ac);
+  var k = TRACT[kind] || 1, L = LAUGH[kind] || LAUGH.wolf, t = ac.currentTime + 0.02, i, step = 1/L.rate, hd = step*0.42, vd = step*0.6;
+  for (i=0;i<L.n;i++){
+    var top = L.f*(i === 0 ? 1.18 : i === 1 ? 1.3 : 1.22 - 0.07*i), w = (i < 2 ? 1 : 1 - 0.1*(i-1))*vol*L.g;
+    whisper(ac, t, hd, L.v, k, 0.3*w);
+    /* vocala porneste moale, peste suflu, si se stinge in "h"-ul urmator: nu exista pauza de liniste intre silabe */
+    vox(ac, t + hd - 0.02, {d:vd, att:0.04, p:[[0, top], [1, top*0.86]], v:L.v + L.v, vol:0.8*w, tract:k});
+    t += step;
+  }
+}
+function sayGrumble(kind, vol){
+  var ac = audio(); if (!ac) return;
+  out(ac);
+  var f = VOICE[kind] || 300, k = TRACT[kind] || 1, t = ac.currentTime + 0.02;
+  vox(ac, t, {d:0.3, p:[[0, f*0.85], [1, f*0.62]], v:'xx', vol:0.6*vol, trem:26, rasp:true, tract:k});   /* "mrrr" */
+  t = gibber(ac, t + 0.34, f*0.78, k, 10 + Math.floor(Math.random()*3), 0.5*vol, 1.45);
+  puff(ac, t + 0.04, 0.13, 900*k, 0.4*vol);                                                             /* "hmpf" */
+  vox(ac, t + 0.04, {d:0.14, p:[[0, f*0.8], [1, f*0.55]], v:'xx', vol:0.5*vol, rasp:true, tract:k});
+}
+function sayShout(kind, vol){
+  var ac = audio(); if (!ac) return;
+  out(ac);
+  var f = VOICE[kind] || 300, k = TRACT[kind] || 1, t = ac.currentTime + 0.02;
+  vox(ac, t, {d:0.24, p:[[0, f*1.6], [0.5, f*2.3], [1, f*2.0]], v:'ei', vol:0.95*vol, rasp:true, tract:k});  /* "HEI!" */
+  gibber(ac, t + 0.3, f*1.55, k, 5, 0.85*vol, 1.15);
+}
+
+/* ---------- lovitura, saritura, viteza pe gheata, urale ---------- */
+function thud(ac, t, vol){                        /* bufnitura: ton jos care cade + zgomot infundat */
+  var o = ac.createOscillator(), g = ac.createGain(), n = ac.createBufferSource(), lp = ac.createBiquadFilter(), ng = ac.createGain();
+  o.type = 'sine'; o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.16);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
+  o.connect(g); g.connect(out(ac)); o.start(t); o.stop(t + 0.26);
+  n.buffer = noiseBuf; lp.type = 'lowpass'; lp.frequency.value = 500;
+  ng.gain.setValueAtTime(vol*0.9, t); ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+  n.connect(lp); lp.connect(ng); ng.connect(out(ac)); n.start(t); n.stop(t + 0.1);
+}
+function sayHit(kind, vol){                       /* buf! + "auci!" */
+  var ac = audio(); if (!ac) return;
+  out(ac);
+  var f = VOICE[kind] || 300, k = TRACT[kind] || 1, t = ac.currentTime + 0.02;
+  thud(ac, t, 0.9*vol);
+  vox(ac, t + 0.1, {d:0.3, p:[[0, f*1.5], [0.25, f*2.3], [1, f*1.15]], v:'aau', vol:0.9*vol, tract:k});
+  puff(ac, t + 0.43, 0.1, 3400*k, 0.3*vol);                                   /* "ci" */
+  vox(ac, t + 0.47, {d:0.09, p:[[0, f*1.3], [1, f*1.1]], v:'i', vol:0.35*vol, tract:k});
+}
+function sayJump(kind, vol){                      /* "iu-piii!" */
+  var ac = audio(); if (!ac) return;
+  out(ac);
+  if (kind === 'hare') vol *= 1.7;
+  var f = VOICE[kind] || 300, k = TRACT[kind] || 1, t = ac.currentTime + 0.02;
+  /* accent pe prima silaba: "IU" tare, sus si mai lung; "piii" mai jos, mai incet, se stinge */
+  vox(ac, t, {d:0.3, p:[[0, f*1.9], [0.25, f*2.6], [1, f*2.1]], v:'iuu', vol:1.0*vol, tract:k});
+  puff(ac, t + 0.33, 0.03, 1200*k, 0.25*vol);                                 /* "p" */
+  vox(ac, t + 0.345, {d:0.36, att:0.012, p:[[0, f*1.7], [1, f*1.35]], v:'i', vol:0.5*vol, vib:8, tract:k});
+}
+function sayWoo(kind, vol){                       /* "ooooo!" lung si clatinat, de ameteala la viteza */
+  var ac = audio(); if (!ac) return;
+  out(ac);
+  if (kind === 'hare') vol *= 1.7;
+  var f = VOICE[kind] || 300, k = TRACT[kind] || 1, t = ac.currentTime + 0.02;
+  vox(ac, t, {d:1.15, att:0.08, p:[[0, f*1.3], [0.18, f*1.75], [0.36, f*1.5], [0.54, f*1.85], [0.72, f*1.55], [0.88, f*1.8], [1, f*1.35]],
+    v:'ouo', vol:0.8*vol, vib:6.5, tract:k});
+}
+function sayCheer(kind, vol){                    /* "UUU-raaa!" dintr-o suflare: accent pe U, fara pauza */
+  var ac = audio(); if (!ac) return;
+  out(ac);
+  var f = VOICE[kind] || 300, k = TRACT[kind] || 1, t = ac.currentTime + 0.02;
+  if (kind === 'hare') vol *= 1.1;
+  vox(ac, t, {d:1.15, att:0.03, p:[[0, f*1.6], [0.12, f*2.4], [0.4, f*2.3], [0.5, f*1.7], [1, f*1.35]],
+    v:'uuuuxaaaaa', vol:1.0*vol, vib:6, roll:0.42, tract:k});
 }
 ['pointerdown','keydown'].forEach(function(n){ window.addEventListener(n, function(){ audio(); }, {passive:true}); });
 
@@ -519,7 +681,7 @@ function makeRacer(d, x){
     top: 34 + d.st.v*1.1, skill:1, lane:x*0.9, trail:[], lastTrail:0, walk:false, slip:0, slipDir:1, lapN:1};
 }
 function clearRaceFx(){
-  clock = 0; particles = []; finishOrder = []; shake = 0;
+  clock = 0; particles = []; finishOrder = []; shake = 0; fx = []; ahead = {}; sideT = {}; cer = null;
   camX = player.x; camZ = -CAM_BACK;
 }
 function resetRace(){
@@ -650,7 +812,7 @@ function showFinish(){
   elFinish.hidden = false; elHud.hidden = true; elJump.hidden = true; elStick.hidden = true; stickReset();
   $('btnAgain').hidden = mode === 'multi';
   $('btnMenu').textContent = mode === 'multi' ? 'Înapoi în sală' : 'Meniu';
-  renderFinish();
+  cerStart(); renderFinish();
 }
 function renderFinish(){
   var order = ranking(), place = order.indexOf(player) + 1, n = racers.length;
@@ -728,6 +890,8 @@ function mpSync(){
     if (r.def !== defMap[p.peer]){ r.def = defMap[p.peer]; changed = true; }
     r.tx = num(s.x, -60, 60); r.tz = num(s.z, -10, L+300); r.ty = num(s.y, 0, 5);
     r.v = num(s.v, 0, 70); r.vx = num(s.vx, -30, 30); r.walk = s.w === 1;
+    var en = Math.round(num(s.en, 0, 1e6));
+    if (en !== r.evN){ var had = r.evN !== undefined; r.evN = en; if (had && typeof s.ev === 'string' && NETEV[s.ev] === 1) emote(r, s.ev, true); }
     if (s.fin === 1 && !r.finished){ r.finished = true; r.time = num(s.t, 0, 3600); finishOrder.push(r); changed = true; }
   });
   for (var i=racers.length-1;i>=0;i--){
@@ -769,7 +933,7 @@ function sendPresence(){
   if (mode === 'multi' && joined){
     o = {mp:1, rk:roomKey, j:myJ, lk:locked ? 1 : 0, n:nick, ch:me, st:mpPhase, g:myG, x:r2(player.x), z:r2(player.z),
       v:r2(player.v), y:r2(player.y), vx:r2(player.vx), t:r2(player.time), fin:player.finished ? 1 : 0,
-      w:player.walk ? 1 : 0, mi:mapIdx, lp:laps};
+      w:player.walk ? 1 : 0, mi:mapIdx, lp:laps, ev:player.ev || '', en:player.evN || 0};
   } else {
     if (usingFb) return;
     o = {mp:0, st:'lobby', g:0};
@@ -1149,14 +1313,25 @@ function drawPodium(order){
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(slots[i]+1), cx, base - hs[i]/2 + 1);
     }
     ctx.fillStyle = 'rgba(238,243,251,.35)'; ctx.fillRect(cx - col/2 + 3, base, col - 6, 2);
-    ctx.save(); ctx.translate(cx, base - hs[i]); ctx.scale(34, 34);
-    drawRacer({def:r.def, vx:0, stun:0, boost:0, z:0, v:0, y:0}, true);
+    var bow = 0, hop = 0, lk = 0;
+    if (cer){
+      if (r.pMode === 'bow') bow = Math.abs(Math.sin((1.2 - r.pT)/1.2*Math.PI*2));
+      else if (r.pMode === 'laugh'){ hop = Math.abs(Math.sin(r.pT*15))*5; lk = 1; }
+      else if (r.pMode === 'sulk') lk = -1;
+      else if (r.cheered) bow = Math.pow(Math.max(0, Math.sin(cer.t*2 + i*1.3)), 6)*0.7;
+    }
+    ctx.save(); ctx.translate(cx, base - hs[i] - hop); ctx.scale(34, 34);
+    drawRacer({def:r.def, vx:0, stun:0, boost:0, z:0, v:0, y:0, face:cer ? r.pFace : '', look:lk, bow:bow}, true);
     ctx.restore();
     ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
     ctx.fillStyle = mine ? '#ffd08a' : '#eef3fb'; ctx.font = '600 13px "Instrument Sans","Segoe UI",sans-serif';
     ctx.fillText((hs[i] > 0 ? '' : '4. ') + r.def.name + (mine ? ' (tu)' : ''), cx, base + 18);
     ctx.fillStyle = '#b9c6e6'; ctx.font = '400 12px "Instrument Sans","Segoe UI",sans-serif';
     ctx.fillText(r.finished ? fmt(r.time) : 'pe pârtie', cx, base + 34);
+  }
+  if (cer) for (i=0;i<cer.conf.length;i++){
+    var cf = cer.conf[i], cy2 = ((cf.y + cer.t*cf.v) % 1)*(base + 4);
+    ctx.fillStyle = cf.c; ctx.fillRect(cf.x*w + Math.sin(cer.t*3 + cf.ph)*7, cy2, 4, 6);
   }
   ctx = old;
 }
@@ -1202,7 +1377,7 @@ function stepRacer(r, steer, dt){
     for (i=0;i<ices.length;i++){
       var ic = ices[i];
       if (r.y === 0 && r.z > ic.z && r.z < ic.z+ic.len && Math.abs(d - ic.off) < ic.w/2 + 0.3){
-        if (r.boost <= 0 && r === player) toast('Gheață!');
+        if (r.boost <= 0){ if (r === player) toast('Gheață!'); emote(r, 'ice'); }
         r.boost = 1.3;
       }
     }
@@ -1226,8 +1401,8 @@ function stepRacer(r, steer, dt){
           r.v *= 0.88; if (r.vy > -3) r.vy = -3;
           for (var bq=0;bq<10;bq++) particles.push({x:r.x + (Math.random()-0.5)*1.5, y:r.y + 2 + Math.random()*0.6, z:r.z + Math.random(),
             vx:(Math.random()-0.5)*5, vy:Math.random()*2, life:0.6 + Math.random()*0.3});
-          if (r === player){ toast('Au! Craca!'); shake = reduceMotion ? 0 : 0.2; sayOuch(r.def.kind, 1); }
-          else if (Math.abs(r.z - player.z) < 30) sayOuch(r.def.kind, 0.3);
+          if (r === player){ toast('Au! Craca!'); shake = reduceMotion ? 0 : 0.2; }
+          emote(r, 'branch');
           break;
         }
       }
@@ -1241,12 +1416,12 @@ function stepRacer(r, steer, dt){
         var o = obstacles[i];
         if (o.z < prevZ - 0.6) continue;
         if (o.z > r.z + 0.6) break;
-        if (o.kind === 'log' && r.y > 0.6) continue;
+        if (o.kind === 'log' && r.y > 0.6){ if (Math.abs(o.x - r.x) < o.r + 0.5 && r.lastJ !== o.id){ r.lastJ = o.id; emote(r, 'jump'); } continue; }
         if (o.kind === 'rock' && r.y > 1.5) continue;     // doar saritorii buni      // sare peste bustean
         if (Math.abs(o.x - r.x) < o.r + 0.5){
           r.v *= 0.18 + 0.07*st.r; r.stun = 1.1 - 0.1*st.r; r.boost = 0;
           if (r === player){ shake = reduceMotion ? 0 : 0.35; toast('Buf!'); }
-          burst(r, 16);
+          burst(r, 16); emote(r, 'hit');
           break;
         }
       }
@@ -1295,6 +1470,138 @@ function aiSteer(r){
   }
   return clamp((target - r.x)/2.2, -1, 1);
 }
+/* ---------- expresii, voci si efecte ---------- */
+var EMO = {hit:['dizzy',1.2], branch:['angry',1.4], jump:['happy',0.8], ice:['wow',1.3], laugh:['tongue',1.2], grumble:['angry',1.8], shout:['angry',1.1], look:['wow',0.9]};
+var SND = {hit:sayHit, branch:sayOuch, jump:sayJump, ice:sayWoo, laugh:sayLaugh, grumble:sayGrumble, shout:sayShout};
+var NETEV = {hit:1, branch:1, jump:1, ice:1};
+var fx = [], ahead = {}, sideT = {}, cer = null;
+function nearVol(r){                     /* ale mele tare; ale celorlalti mai incet, si doar cand sunt aproape */
+  if (r === player) return 1;
+  var dz = Math.abs(r.z - player.z);
+  return dz < 12 ? 0.5 : (dz < 60 ? 0.3*(1 - (dz-12)/48) : 0);
+}
+function lookDir(r){
+  var bestD = 12, dir = 0;
+  racers.forEach(function(o){ if (o !== r && Math.abs(o.z - r.z) < bestD){ bestD = Math.abs(o.z - r.z); dir = o.x >= r.x ? 1 : -1; } });
+  return dir || 1;
+}
+function emote(r, type, fromNet){
+  if (!r || !Object.prototype.hasOwnProperty.call(EMO, type)) return;
+  var e = EMO[type];
+  r.face = e[0]; r.faceT = e[1]; r.look = lookDir(r);
+  if (type === 'hit'){ r.dizzy = 1.1; fx.push({r:r, t:0.5}); }
+  var v = nearVol(r);
+  if (SND[type] && v > 0.03) SND[type](r.def.kind, v);
+  if (r === player && !fromNet && NETEV[type]){ player.ev = type; player.evN = (player.evN || 0) + 1; }
+}
+function social(dt){
+  var i, j;
+  for (i=fx.length-1;i>=0;i--){ fx[i].t -= dt; if (fx[i].t <= 0) fx.splice(i, 1); }
+  for (i=0;i<racers.length;i++){
+    var q = racers[i];
+    if (q.faceT > 0){ q.faceT -= dt; if (q.faceT <= 0){ q.face = ''; q.look = 0; } }
+    if (q.dizzy > 0) q.dizzy -= dt;
+    q.emoCd = (q.emoCd || 0) - dt;
+    if (q.pend){ q.pendT -= dt; if (q.pendT <= 0){ var pt = q.pend; q.pend = ''; emote(q, pt); } }
+  }
+  if (state !== 'race') return;
+  for (i=0;i<racers.length;i++) for (j=i+1;j<racers.length;j++){
+    var a = racers[i], b = racers[j]; if (a.finished || b.finished) continue;
+    var key = i*16 + j, now = a.z > b.z, dz = Math.abs(a.z - b.z), dx = Math.abs(a.x - b.x);
+    if (ahead[key] !== undefined && ahead[key] !== now && dz < 10 && dx < 10){      /* depasire: unul rade, celalalt bombane */
+      var w = now ? a : b, l = now ? b : a;
+      if (w.emoCd <= 0){ emote(w, 'laugh'); w.emoCd = 3.5; }
+      if (l.emoCd <= 0){ l.pend = 'grumble'; l.pendT = 0.7; l.emoCd = 4.5; }
+    }
+    ahead[key] = now;
+    if (dz < 2.6 && dx < 6.5 && a.emoCd <= 0 && b.emoCd <= 0 && !(a.faceT > 0) && !(b.faceT > 0)){   /* alaturi: se privesc si se stramba */
+      sideT[key] = (sideT[key] || 0) + dt;
+      if (sideT[key] > 0.6){
+        sideT[key] = 0;
+        var first = Math.random() < 0.5 ? a : b, second = first === a ? b : a, pick = ['shout','laugh','look'][Math.floor(Math.random()*3)];
+        emote(first, pick); first.emoCd = 4;
+        second.pend = pick === 'shout' ? (Math.random() < 0.5 ? 'shout' : 'look') : (pick === 'laugh' ? 'grumble' : 'laugh');
+        second.pendT = 0.75; second.emoCd = 5;
+      }
+    } else sideT[key] = 0;
+  }
+}
+function cerStart(){
+  cer = {t:0, next:0.5, q:[], laughed:false, conf:[]};
+  racers.forEach(function(r){ r.cheered = false; r.pFace = ''; r.pMode = ''; r.pT = 0; });
+  var cols = ['#f26a2e','#ffd23a','#2fb6a8','#eef3fb','#ff6f91'];
+  for (var i=0;i<(reduceMotion ? 0 : 46);i++) cer.conf.push({x:Math.random(), y:Math.random(), v:0.25 + Math.random()*0.35, c:cols[i % 5], ph:Math.random()*6});
+}
+function cerTick(dt){                    /* dupa sosire: urale si plecaciuni pe rand, apoi primii doi rad de cei de sub ei */
+  if (!cer) return;
+  cer.t += dt;
+  var order = ranking(), i;
+  order.forEach(function(r){
+    if (r.finished && !r.cheered){
+      r.cheered = true; cer.next = Math.max(cer.next, cer.t + 0.2);
+      cer.q.push({t:cer.next, r:r, k:'cheer'}); cer.next += 1.2;
+    }
+  });
+  if (!cer.laughed && (cer.t > 25 || racers.every(function(r){ return r.finished; }))){
+    cer.laughed = true;
+    var t0 = Math.max(cer.next, cer.t) + 0.3;
+    if (order.length >= 2){ cer.q.push({t:t0, r:order[0], k:'laugh'}); t0 += 1.25; }
+    if (order.length >= 3) cer.q.push({t:t0, r:order[1], k:'laugh'});
+  }
+  for (i=cer.q.length-1;i>=0;i--){
+    var e = cer.q[i]; if (cer.t < e.t) continue;
+    cer.q.splice(i, 1);
+    var v = e.r === player ? 1 : 0.5;
+    if (e.k === 'cheer'){ e.r.pMode = 'bow'; e.r.pT = 1.2; e.r.pFace = 'happy'; sayCheer(e.r.def.kind, v); }
+    else {
+      e.r.pMode = 'laugh'; e.r.pT = 1.2; e.r.pFace = 'tongue'; sayLaugh(e.r.def.kind, v);
+      var idx = order.indexOf(e.r);
+      order.forEach(function(o, j){ if (j > idx){ o.pMode = 'sulk'; o.pT = 1.2; o.pFace = 'angry'; } });
+    }
+  }
+  racers.forEach(function(r){ if (r.pT > 0){ r.pT -= dt; if (r.pT <= 0){ r.pMode = ''; r.pFace = ''; } } });
+  drawPodium(order);
+}
+function star(x, y, r, col){
+  ctx.fillStyle = col; ctx.beginPath();
+  for (var i=0;i<10;i++){ var a = i*Math.PI/5 - Math.PI/2, q = i % 2 ? r*0.45 : r; if (i) ctx.lineTo(x + Math.cos(a)*q, y + Math.sin(a)*q); else ctx.moveTo(x + Math.cos(a)*q, y + Math.sin(a)*q); }
+  ctx.closePath(); ctx.fill();
+}
+function drawFace(d, face, look){
+  var ox = look*0.2, es = look ? 0.1 : 0.14, ey = -1.62, dark = d.kind === 'badger' ? '#eef3fb' : '#141a33', i,
+      mx = ox + look*0.08, my = -1.4;
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.ellipse(mx, -1.45, 0.15, 0.11, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = '#141a33'; ctx.beginPath(); ctx.arc(ox + look*0.13, -1.5, 0.05, 0, 7); ctx.fill();
+  ctx.lineCap = 'round';
+  for (i=-1;i<=1;i+=2){
+    var ex = ox + i*es;
+    if (face === 'wow'){
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(ex, ey - 0.02, 0.1, 0, 7); ctx.fill();
+      ctx.fillStyle = '#141a33'; ctx.beginPath(); ctx.arc(ex, ey - 0.02, 0.035, 0, 7); ctx.fill();
+    } else if (face === 'happy' || (face === 'tongue' && i === 1)){
+      ctx.strokeStyle = dark; ctx.lineWidth = 0.04; ctx.beginPath(); ctx.arc(ex, ey + 0.03, 0.06, Math.PI, 0); ctx.stroke();
+    } else if (face === 'dizzy'){
+      ctx.strokeStyle = dark; ctx.lineWidth = 0.035; ctx.beginPath();
+      ctx.moveTo(ex - 0.06, ey - 0.06); ctx.lineTo(ex + 0.06, ey + 0.06); ctx.moveTo(ex + 0.06, ey - 0.06); ctx.lineTo(ex - 0.06, ey + 0.06); ctx.stroke();
+    } else {
+      ctx.fillStyle = dark; ctx.beginPath(); ctx.arc(ex, ey, 0.05, 0, 7); ctx.fill();
+      if (face === 'angry'){
+        ctx.strokeStyle = dark; ctx.lineWidth = 0.05; ctx.beginPath();
+        ctx.moveTo(ex + i*0.09, ey - 0.15); ctx.lineTo(ex - i*0.07, ey - 0.07); ctx.stroke();
+      }
+    }
+  }
+  if (face === 'happy'){ ctx.fillStyle = '#7a1f2b'; ctx.beginPath(); ctx.ellipse(mx, my, 0.1, 0.09, 0, 0, Math.PI); ctx.fill(); }
+  else if (face === 'tongue'){
+    ctx.fillStyle = '#7a1f2b'; ctx.beginPath(); ctx.ellipse(mx, my, 0.09, 0.05, 0, 0, Math.PI); ctx.fill();
+    ctx.fillStyle = '#ff6f91'; ctx.beginPath(); ctx.ellipse(mx + 0.02, my + 0.08, 0.055, 0.11, 0.15, 0, 7); ctx.fill();
+  }
+  else if (face === 'wow' || face === 'dizzy'){ ctx.fillStyle = '#7a1f2b'; ctx.beginPath(); ctx.ellipse(mx, my + 0.02, 0.05, 0.065, 0, 0, 7); ctx.fill(); }
+  else if (face === 'angry'){
+    ctx.fillStyle = '#7a1f2b'; ctx.fillRect(mx - 0.11, my - 0.02, 0.22, 0.09);
+    ctx.fillStyle = '#fff'; ctx.fillRect(mx - 0.09, my - 0.02, 0.05, 0.04); ctx.fillRect(mx - 0.025, my - 0.02, 0.05, 0.04); ctx.fillRect(mx + 0.04, my - 0.02, 0.05, 0.04);
+  }
+}
 function burst(r, n){
   for (var i=0;i<n;i++) particles.push({x:r.x + (Math.random()-0.5)*1.2, y:0.3 + Math.random()*0.6, z:r.z + Math.random(),
     vx:(Math.random()-0.5)*7, vy:2 + Math.random()*5, life:0.7 + Math.random()*0.4});
@@ -1322,6 +1629,7 @@ function update(dt){
     if (state === 'race' && !player.finished && player.y === 0 && player.v > 20 && Math.random() < 0.5)
       particles.push({x:player.x + (Math.random()<0.5?-0.5:0.5), y:0.1, z:player.z - 0.4,
         vx:(Math.random()-0.5)*3 - player.vx*0.2, vy:1 + Math.random()*2, life:0.4});
+    social(dt);
     if (state === 'race' && player.finished && player.v < 12) showFinish();
   }
   for (var k=particles.length-1;k>=0;k--){
@@ -1555,7 +1863,7 @@ var SPR = {
 };
 function drawRacer(r, front){
   var d = r.def, lean = clamp(r.vx*0.028, -0.3, 0.3), wob = r.stun > 0 ? Math.sin(r.stun*40)*0.12 : 0;
-  if (front){ ctx.translate(0, 0.3); }
+  if (front){ ctx.translate(0, 0.3); if (r.bow) ctx.scale(1 + 0.1*r.bow, 1 - 0.34*r.bow); }
   else {
     shadow(0.8 * (1 - Math.min(0.5, r.y*0.3)));
     ctx.translate(0, -r.y);
@@ -1584,7 +1892,7 @@ function drawRacer(r, front){
   }
   ctx.fillStyle = d.fur; ctx.beginPath(); ctx.ellipse(0, -0.82, 0.44, 0.52, 0, 0, 7); ctx.fill();
   ctx.fillStyle = d.scarf; ctx.fillRect(-0.34, -1.3, 0.68, 0.16);
-  tri(0.2, -1.26, 0.2, -1.14, 0.75 + Math.sin(r.z*0.9)*0.08, -1.05 - r.v*0.004, d.scarf);
+  tri(0.2, -1.26, 0.2, -1.14, 0.75 + (r.boost > 0 ? 0.55 : 0) + Math.sin(r.z*0.9)*0.08, -1.05 - r.v*0.004, d.scarf);
   ctx.fillStyle = d.fur; ctx.beginPath(); ctx.arc(0, -1.55, 0.33, 0, 7); ctx.fill();
   if (d.kind === 'fox' || d.kind === 'wolf'){
     tri(-0.31,-1.68, -0.08,-1.82, -0.26,-2.12, d.fur); tri(0.31,-1.68, 0.08,-1.82, 0.26,-2.12, d.fur);
@@ -1596,11 +1904,12 @@ function drawRacer(r, front){
     ctx.beginPath(); ctx.arc(-0.25, -1.8, 0.11, 0, 7); ctx.arc(0.25, -1.8, 0.11, 0, 7); ctx.fill();
     ctx.fillStyle = '#eef3fb'; ctx.fillRect(-0.07, -1.88, 0.14, 0.5);
   }
-  if (front){
-    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.ellipse(0, -1.45, 0.15, 0.11, 0, 0, 7); ctx.fill();
-    ctx.fillStyle = d.kind === 'badger' ? '#eef3fb' : '#141a33';
-    ctx.beginPath(); ctx.arc(-0.14, -1.62, 0.05, 0, 7); ctx.arc(0.14, -1.62, 0.05, 0, 7); ctx.fill();
-    ctx.fillStyle = '#141a33'; ctx.beginPath(); ctx.arc(0, -1.5, 0.05, 0, 7); ctx.fill();
+  if (front) drawFace(d, r.face || '', r.look || 0);
+  else {
+    if (r.look) drawFace(d, r.face || '', r.look);
+    if (r.dizzy > 0) for (var si=0;si<3;si++){
+      var sa = r.dizzy*7 + si*2.094; star(Math.cos(sa)*0.5, -2.25 + Math.sin(sa)*0.12, 0.11, '#ffd23a');
+    }
   }
 }
 
@@ -1638,6 +1947,17 @@ function render(){
     } else SPR[o.kind](o);
     ctx.restore();
   }
+  for (i=0;i<fx.length;i++){                      /* steaua de impact "BUF!" */
+    var fp = proj(fx[i].r.x + 0.9, fx[i].r.z + 0.3, 2.3 + fx[i].r.y); if (!fp) continue;
+    var grow = 1 - Math.pow(fx[i].t/0.5, 3), fr = Math.min(H*0.085, fp.s*0.85)*(0.5 + 0.6*grow), fa;
+    ctx.globalAlpha = clamp(fx[i].t*5, 0, 1);
+    ctx.beginPath();
+    for (fa=0;fa<16;fa++){ var an2 = fa*Math.PI/8 + 0.2, rr = fa % 2 ? fr*0.62 : fr; if (fa) ctx.lineTo(fp.x + Math.cos(an2)*rr, fp.y + Math.sin(an2)*rr); else ctx.moveTo(fp.x + Math.cos(an2)*rr, fp.y + Math.sin(an2)*rr); }
+    ctx.closePath(); ctx.fillStyle = '#ffd23a'; ctx.fill(); ctx.lineWidth = Math.max(2, fr*0.09); ctx.strokeStyle = '#f26a2e'; ctx.stroke();
+    ctx.fillStyle = '#141a33'; ctx.font = '800 ' + Math.max(9, fr*0.52) + 'px "Bricolage Grotesque","Trebuchet MS",sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('BUF!', fp.x, fp.y);
+  }
+  ctx.globalAlpha = 1;
   ctx.fillStyle = '#ffffff';
   for (i=0;i<particles.length;i++){
     var q = particles[i], pp = proj(q.x, q.z, q.y); if (!pp) continue;
@@ -1654,12 +1974,17 @@ function render(){
     ctx.fillRect(f.x, f.y, f.s*1.3, f.s*1.3 + sp*0.08*f.s);
   }
   ctx.globalAlpha = 1;
-  if (player.boost > 0 && !reduceMotion){
-    ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 2;
-    for (i=0;i<10;i++){
-      var ang = hash2(i, Math.floor(clock*20))*6.283, r0 = H*0.36, r1 = H*0.6;
-      ctx.beginPath(); ctx.moveTo(W/2 + Math.cos(ang)*r0, H*0.55 + Math.sin(ang)*r0);
-      ctx.lineTo(W/2 + Math.cos(ang)*r1, H*0.55 + Math.sin(ang)*r1); ctx.stroke();
+  if (player.boost > 0){                          /* super viteza: margini albastrite si dungi care fug spre margini */
+    var vg = ctx.createRadialGradient(W/2, H*0.55, H*0.28, W/2, H*0.55, H*0.75);
+    vg.addColorStop(0, 'rgba(120,190,255,0)'); vg.addColorStop(1, 'rgba(120,190,255,' + (0.38*Math.min(1, player.boost*2)).toFixed(2) + ')');
+    ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+    if (!reduceMotion){
+      ctx.strokeStyle = 'rgba(255,255,255,.6)'; ctx.lineWidth = 2.5; ctx.lineCap = 'round';
+      for (i=0;i<26;i++){
+        var ang = hash2(i, Math.floor(clock*24))*6.283, r0 = H*(0.26 + 0.14*hash2(i+40, Math.floor(clock*24))), r1 = r0 + H*0.3;
+        ctx.beginPath(); ctx.moveTo(W/2 + Math.cos(ang)*r0, H*0.55 + Math.sin(ang)*r0);
+        ctx.lineTo(W/2 + Math.cos(ang)*r1, H*0.55 + Math.sin(ang)*r1); ctx.stroke();
+      }
     }
   }
 }
@@ -1691,9 +2016,10 @@ var last = 0;
 function frame(t){
   var dt = Math.min(0.05, (t - last)/1000 || 0); last = t;
   update(dt); render(); hud();
+  if (state === 'done') cerTick(dt);
   requestAnimationFrame(frame);
 }
-window.__game = {cx:function(z){ return center(z); }, setTrack:function(a,b){ setTrack(a,b,false); }, get branches(){ return branches.map(function(b){ return [Math.round(b.z), +((b.x0+b.x1)/2).toFixed(1)]; }); }, get track(){ return {map:mapIdx, laps:laps, L:L, LAP:LAP, obs:obstacles.length, traps:traps.map(function(t){ return [t.kind, Math.round(t.z), +t.x.toFixed(1)]; }), hills:MAP.hills}; },get racers(){ return racers; }, get mp(){ return {mode:mode, phase:mpPhase, net:netState, peers:mpPeers().length, joined:joined, locked:locked, host:amHost()}; },get state(){ return state; }, get player(){ return player; }, toLaunch:toLaunch, push:push, jump:function(){ jump(player); }};
+window.__game = {emote:function(i,t){ emote(racers[i],t); }, get cer(){ return cer; }, cx:function(z){ return center(z); }, setTrack:function(a,b){ setTrack(a,b,false); }, get branches(){ return branches.map(function(b){ return [Math.round(b.z), +((b.x0+b.x1)/2).toFixed(1)]; }); }, get track(){ return {map:mapIdx, laps:laps, L:L, LAP:LAP, obs:obstacles.length, traps:traps.map(function(t){ return [t.kind, Math.round(t.z), +t.x.toFixed(1)]; }), hills:MAP.hills}; },get racers(){ return racers; }, get mp(){ return {mode:mode, phase:mpPhase, net:netState, peers:mpPeers().length, joined:joined, locked:locked, host:amHost()}; },get state(){ return state; }, get player(){ return player; }, toLaunch:toLaunch, push:push, jump:function(){ jump(player); }};
 resetRace(); resize(); drawPortraits();
 requestAnimationFrame(frame);
 })();
