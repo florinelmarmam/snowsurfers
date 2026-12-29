@@ -141,7 +141,7 @@ button:disabled{opacity:.45;cursor:default}
 #trackBox[hidden]{display:none}
 #mapName{font-family:var(--font-display);font-weight:800;font-size:18px;flex:1;text-align:center;color:var(--snow)}
 #mapRow{width:min(100%,420px);flex-wrap:nowrap}
-#mapSketch{position:static;width:min(100%,420px);height:64px;border-radius:10px;background:rgba(20,26,51,.55)}
+#mapSketch{position:static;width:min(100%,420px);height:104px;border-radius:10px;background:rgba(20,26,51,.55)}
 .seg:disabled{opacity:.5}
 .lapBtn{padding:8px 13px}
 #sideRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -260,7 +260,7 @@ button:disabled{opacity:.45;cursor:default}
       </ul>
       <h3>Hărți și ture</h3>
       <ul>
-        <li>Sub personaje alegi <b>harta</b>, cu săgețile, și <b>numărul de ture</b>, de la 1 la 5. Schița arată traseul de la start (stânga) la sosire (dreapta).</li>
+        <li>Sub personaje alegi <b>harta</b>, cu săgețile, și <b>numărul de ture</b>, de la 1 la 5. Schița arată circuitul: pleci de la poarta în carouri, în sensul săgeții, și fiecare tură se încheie tot acolo.</li>
         <li>În mai mulți jucători, harta și turele le alege <b>organizatorul</b>; ceilalți văd schița aleasă de el.</li>
         <li><b>Urcușurile</b> apar portocalii pe schiță și sunt anunțate pe pârtie de un semn galben. Pe urcuș sania doar pierde viteză. Dacă nu ai venit cu destul avânt, personajul coboară și trage sania pe jos până sus.</li>
         <li><b>Troianul</b> (movila de zăpadă) te frânează brusc. <b>Poleiul</b> (pata închisă) îți ia direcția din mână cam o secundă. Amândouă se pot ocoli sau sări.</li>
@@ -367,8 +367,8 @@ function sayOuch(kind, vol){
 
 /* ---------- harti ---------- */
 var MAPS = [
-  {name:'Derdelușul satului', lap:1600, seed:20261228, amp:[10,5], per:[140,53], hills:[], traps:0},
-  {name:'Serpentina',         lap:1800, seed:7781,     amp:[13,6], per:[105,41], hills:[], traps:5},
+  {name:'Derdelușul satului', lap:1600, seed:20261228, amp:[10,5], per:[140,53], hills:[[900,35,6]], traps:0},
+  {name:'Serpentina',         lap:1800, seed:7781,     amp:[13,6], per:[105,41], hills:[[1000,45,7]], traps:5},
   {name:'Dealul Mare',        lap:2000, seed:4242,     amp:[9,5],  per:[160,61], hills:[[700,60],[1450,50]], traps:4},
   {name:'Valea Capcanelor',   lap:1700, seed:9917,     amp:[12,6], per:[120,47], hills:[[1050,55]], traps:10}
 ];
@@ -384,8 +384,8 @@ function hgt(z){
   var hs = MAP.hills; if (!hs.length) return 0;
   var zz = wrapZ(MAP, z), h = 0;
   for (var i=0;i<hs.length;i++){
-    var a = hs[i][0], len = hs[i][1];
-    if (zz > a && zz < a+len+HILL_OUT) h += zz < a+len ? HILL_H*smooth01((zz-a)/len) : HILL_H*(1 - smooth01((zz-a-len)/HILL_OUT));
+    var a = hs[i][0], len = hs[i][1], HH = hs[i][2] || HILL_H;
+    if (zz > a && zz < a+len+HILL_OUT) h += zz < a+len ? HH*smooth01((zz-a)/len) : HH*(1 - smooth01((zz-a-len)/HILL_OUT));
   }
   return h;
 }
@@ -914,25 +914,34 @@ function netInit(){
   else netMock();
 }
 function drawSketch(){
-  var c = $('mapSketch'), w = c.clientWidth, h = 64; if (!w) return;
-  var dpr = Math.min(window.devicePixelRatio || 1, 2), g = c.getContext('2d'), pad = 16, amp = MAP.amp[0] + MAP.amp[1];
+  var c = $('mapSketch'), w = c.clientWidth, h = 104; if (!w) return;
+  var dpr = Math.min(window.devicePixelRatio || 1, 2), g = c.getContext('2d'), amp = MAP.amp[0] + MAP.amp[1];
   c.width = Math.round(w*dpr); c.height = Math.round(h*dpr); g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,w,h);
-  function X(z){ return pad + z/LAP*(w - 2*pad); }
-  function Y(z){ return h/2 + centerOf(MAP, z)/amp*(h/2 - 12); }
+  /* circuit inchis: startul si sosirea sunt aceeasi poarta, jos la mijloc; curbele pistei onduleaza ovalul */
+  var cx = w/2, cy = h/2, rx = Math.min(w/2 - 30, 150), ry = h/2 - 27, wob = 16;
+  function P(z){
+    var a = Math.PI/2 + 2*Math.PI*z/LAP, d = centerOf(MAP, z)/amp*wob;
+    return [cx + (rx + d)*Math.cos(a), cy + (ry + d)*Math.sin(a)];
+  }
   g.lineCap = 'round'; g.lineJoin = 'round';
   for (var pass=0; pass<2; pass++){
     g.lineWidth = pass ? 4 : 5; g.strokeStyle = pass ? '#f26a2e' : '#eef3fb';
     g.beginPath(); var pen = false;
-    for (var z=0; z<=LAP; z+=10){
+    for (var z=0; z<=LAP; z+=5){
       if (pass && !onHill(z)){ pen = false; continue; }
-      if (pen) g.lineTo(X(z), Y(z)); else { g.moveTo(X(z), Y(z)); pen = true; }
+      var q = P(z);
+      if (pen) g.lineTo(q[0], q[1]); else { g.moveTo(q[0], q[1]); pen = true; }
     }
     g.stroke();
   }
-  g.fillStyle = '#2fb6a8'; g.beginPath(); g.arc(X(0), Y(0), 6, 0, 7); g.fill();
+  var s0 = P(0);
   for (var i=0;i<2;i++) for (var j=0;j<3;j++){
-    g.fillStyle = (i+j) % 2 ? '#141a33' : '#eef3fb'; g.fillRect(X(LAP) - 4 + i*5, Y(LAP) - 8 + j*5, 5, 5);
+    g.fillStyle = (i+j) % 2 ? '#141a33' : '#eef3fb'; g.fillRect(s0[0] - 5 + i*5, s0[1] - 8 + j*5, 5, 5);
   }
+  /* sageata de sens, imediat dupa start */
+  var a1 = P(LAP*0.05), a2 = P(LAP*0.065), an = Math.atan2(a2[1]-a1[1], a2[0]-a1[0]);
+  g.save(); g.translate(a2[0], a2[1]); g.rotate(an); g.fillStyle = '#2fb6a8';
+  g.beginPath(); g.moveTo(7, 0); g.lineTo(-5, -7); g.lineTo(-5, 7); g.closePath(); g.fill(); g.restore();
 }
 var lapBtns = [];
 function trackUi(){
@@ -941,7 +950,7 @@ function trackUi(){
   if ($('trackBox').hidden) return;
   $('mapName').textContent = MAP.name;
   $('mapPrev').disabled = !canEdit; $('mapNext').disabled = !canEdit;
-  var parts = [String(LAP).replace(/(\d)(\d{3})$/, '$1.$2') + ' m pe tură'];
+  var parts = [String(LAP).replace(/(\d)(\d{3})$/, '$1.$2') + ' m turul'];
   if (MAP.hills.length) parts.push(MAP.hills.length === 1 ? 'un urcuș' : MAP.hills.length + ' urcușuri');
   if (MAP.traps) parts.push(MAP.traps > 6 ? 'multe capcane' : 'câteva capcane');
   if (!MAP.hills.length && !MAP.traps) parts.push('fără urcușuri și capcane');
