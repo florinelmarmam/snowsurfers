@@ -46,6 +46,8 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .gauge b{flex:1;height:7px;border-radius:4px;background:rgba(20,26,51,.45);overflow:hidden}
 .gauge i{display:block;height:100%;width:0;border-radius:4px;background:var(--ember)}
 .mini{position:absolute;bottom:172px;left:16px;width:66px;padding:11px 0;font-size:14px;border-radius:14px;touch-action:none}
+#btnCam{left:164px;width:70px;font-size:13px;background:var(--shade);box-shadow:0 5px 0 #6f7fb0}
+.side-right #btnCam{left:auto;right:164px}
 #btnFix{left:90px;background:var(--shade);box-shadow:0 5px 0 #6f7fb0}
 .side-right #btnBoost{left:auto;right:90px}
 .side-right #btnFix{left:auto;right:16px}
@@ -193,6 +195,7 @@ button:disabled{opacity:.45;cursor:default}
   <button id="btnJump" type="button" hidden>Sari</button>
   <button id="btnBoost" class="mini" type="button" hidden>Avânt</button>
   <button id="btnFix" class="mini" type="button" hidden>Repară</button>
+  <button id="btnCam" class="mini" type="button" hidden>Cameră</button>
 
   <section class="panel" id="menu">
     <h1>Derde<span>luș</span></h1>
@@ -246,6 +249,7 @@ button:disabled{opacity:.45;cursor:default}
           <li><b>Lăsat liber,</b> controllerul ține sania la 70% din viteza maximă. Viteza maximă o ai doar cu el împins până sus.</li>
           <li><b>Sari:</b> butonul din colțul opus controllerului.</li>
           <li><b>Avânt:</b> ține apăsat pentru viteză în plus. Bara „Avânt” se umple; dacă ajunge la capăt, sania se încinge și mergi încet câteva secunde.</li>
+          <li><b>Cameră:</b> comută între vederea de departe și cea de aproape.</li>
           <li><b>Repară:</b> loviturile strică sania (bara „Sanie” scade), iar o sanie stricată e mai lentă și trage într-o parte. Ține apăsat ca s-o repari din mers; cât repari, mergi mai încet.</li>
         </ul>
         <div id="sideRow" class="hint" role="radiogroup" aria-labelledby="sideLabel">
@@ -263,6 +267,7 @@ button:disabled{opacity:.45;cursor:default}
           <li><b>Săgeata jos sau S:</b> frânezi.</li>
           <li><b>Space:</b> sari.</li>
           <li><b>Shift:</b> avânt, cât îl ții apăsat. Dacă bara „Avânt” se umple, sania se încinge și mergi încet câteva secunde.</li>
+          <li><b>C:</b> comuți între camera de departe și cea de aproape.</li>
           <li><b>R:</b> repari sania din mers, cât îl ții apăsat. Sania stricată e mai lentă și trage într-o parte.</li>
         </ul>
       </div>
@@ -805,7 +810,7 @@ function makeRacer(d, x){
     top: 37 + d.st.v*1.3, heat:0, cook:0, hlock:false, dmg:0, dmgDir:1, brk:0, fix:false, thr:false, skill:1, lane:x*0.9, trail:[], lastTrail:0, walk:false, slip:0, slipDir:1, lapN:1};
 }
 function clearRaceFx(){
-  clock = 0; particles = []; finishOrder = []; shake = 0; fx = []; ahead = {}; sideT = {}; cer = null;
+  clock = 0; particles = []; finishOrder = []; shake = 0; fx = []; ahead = {}; sideT = {}; chaseT = {}; cer = null;
   ribbonCut = false; ribbonT = 0; archShake = 0; shoveT = {}; shoveCd = {};
   camX = player.x; camZ = -CAM_BACK;
 }
@@ -849,7 +854,7 @@ function boostHeld(){ return boostBtn || !!keys.Shift; }
 function fixHeld(){ return fixBtn || !!keys.r || !!keys.R; }
 function braking(){ return brakeHeld || keys.ArrowDown || keys.s || keys.S; }
 var keys = {}, touchSteer = 0, touching = false, swipeY = 0, swiped = false;
-function jump(r){ if (state === 'race' && r.y === 0 && !r.finished && !r.walk && !r.off){ r.vy = 6 + r.def.st.j*0.55; r.y = 0.01; } }
+function jump(r){ if (state === 'race' && r.y === 0 && !r.finished && !r.walk && !r.off && !r.crash){ r.vy = 6 + r.def.st.j*0.55; r.y = 0.01; } }
 function steerInput(){
   var k = 0;
   if (keys.ArrowLeft || keys.a || keys.A) k -= 1;
@@ -860,6 +865,7 @@ function steerInput(){
 window.addEventListener('keydown', function(e){
   if (e.target && e.target.tagName === 'INPUT') return;
   keys[e.key] = true;
+  if (state === 'race' && (e.key === 'c' || e.key === 'C') && !e.repeat){ camToggle(); return; }
   if (state === 'race' && e.key === ' '){
     e.preventDefault(); jump(player); return;
   }
@@ -905,7 +911,7 @@ cv.addEventListener('pointercancel', endTouch);
 /* ---------- UI ---------- */
 function $(id){ return document.getElementById(id); }
 var elMenu = $('menu'), elLaunch = $('launch'), elFinish = $('finish'), elHud = $('hud'), elBar = $('bar'),
-    elToast = $('toast'), elJump = $('btnJump'), elBrake = $('btnBrake'), elBoost = $('btnBoost'), elFix = $('btnFix');
+    elToast = $('toast'), elJump = $('btnJump'), elBrake = $('btnBrake'), elBoost = $('btnBoost'), elFix = $('btnFix'), elCam = $('btnCam');
 function fmt(t){ return t.toFixed(1).replace('.', ',') + ' s'; }
 var toastTimer = 0;
 function toast(txt){ elToast.textContent = txt; elToast.classList.add('on'); toastTimer = 0.9; }
@@ -927,7 +933,7 @@ function push(){
     r.v = 9 + 17*p;
   });
   if (mode === 'multi') clock = (performance.now() - goAt)/1000;  // cronometrul merge de la Start
-  state = 'race'; elLaunch.hidden = true; elHud.hidden = false; elJump.hidden = false; elStick.hidden = false; elBoost.hidden = false; elFix.hidden = false;
+  state = 'race'; elLaunch.hidden = true; elHud.hidden = false; elJump.hidden = false; elStick.hidden = false; elBoost.hidden = false; elFix.hidden = false; elCam.hidden = false;
   toast(power > 0.8 ? 'Avânt perfect!' : (power > 0.45 ? 'Start bun' : 'Start moale'));
 }
 var finBest = false;
@@ -953,7 +959,7 @@ function renderFinish(){
   $('finText').textContent = txt;
   drawPodium(order);
 }
-function miniHide(){ elBoost.hidden = true; elFix.hidden = true; boostBtn = false; fixBtn = false; elBoost.classList.remove('on'); elFix.classList.remove('on'); }
+function miniHide(){ elBoost.hidden = true; elFix.hidden = true; elCam.hidden = true; boostBtn = false; fixBtn = false; elBoost.classList.remove('on'); elFix.classList.remove('on'); }
 function toMenu(){
   state = 'menu'; mpPhase = 'lobby'; myG = 0; miniHide();
   resetRace();
@@ -1352,6 +1358,10 @@ function holdBtn(el, set){
 }
 holdBtn(elBoost, function(v){ boostBtn = v; });
 holdBtn(elFix, function(v){ fixBtn = v; });
+var camClose = false, camHB = 4;
+try { camClose = localStorage.getItem('derdelus.cam') === '1'; } catch(e){}
+function camToggle(){ camClose = !camClose; try { localStorage.setItem('derdelus.cam', camClose ? '1' : '0'); } catch(e){} toast(camClose ? 'Cameră aproape' : 'Cameră departe'); }
+elCam.addEventListener('pointerdown', function(e){ e.preventDefault(); camToggle(); });
 elBrake.addEventListener('pointerdown', function(e){ e.preventDefault(); brakeHeld = true; });
 ['pointerup','pointercancel','pointerleave'].forEach(function(n){ elBrake.addEventListener(n, function(){ brakeHeld = false; }); });
 function updateInfo(){
@@ -1481,6 +1491,7 @@ function stepRacer(r, steer, dt){
   if (r.off) steer *= 0.3;
   var hill = !r.finished && onHill(r.z);
   var th = r === player ? throttle() : 1;
+  r.bk = r === player && th < 0;
   var vmax = r.top * (0.7 + 0.3*Math.max(0, th));
   if (r !== player) vmax += clamp((player.z - r.z)/40, -2.5, 2.5);
   if (r.boost > 0){ vmax += 14; r.boost -= dt; }
@@ -1578,9 +1589,13 @@ function stepRacer(r, steer, dt){
         if (o.kind === 'log' && r.y > 0.6){ if (Math.abs(o.x - r.x) < o.r + 0.5 && r.lastJ !== o.id){ r.lastJ = o.id; emote(r, 'jump'); } continue; }
         if (o.kind === 'rock' && r.y > 1.5) continue;     // doar saritorii buni      // sare peste bustean
         if (Math.abs(o.x - r.x) < o.r + 0.5){
+          var pre = r.v, hard = pre > 33;
           r.v *= 0.18 + 0.07*st.r; r.stun = 1.1 - 0.1*st.r; r.boost = 0;
-          if (r === player){ shake = reduceMotion ? 0 : 0.35; toast('Buf!'); }
-          burst(r, 16); emote(r, 'hit'); hurt(r, 0.3 - 0.035*st.r);
+          if (r === player){ shake = reduceMotion ? 0 : (hard ? 0.5 : 0.35); toast(hard ? 'Răsturnare!' : 'Buf!'); }
+          for (var cq=0;cq<7;cq++) particles.push({x:r.x + (Math.random()-0.5), y:0.4 + Math.random()*0.5, z:r.z + 0.5, vx:(Math.random()-0.5)*9, vy:3 + Math.random()*5, life:0.7 + Math.random()*0.3, c:'#c99a6b', sz:0.8});
+          burst(r, 16); hurt(r, 0.3 - 0.035*st.r);
+          if (hard){ r.crash = {t:0, dir:Math.random() < 0.5 ? -1 : 1, v0:pre*0.5}; r.stun = 2.4; emote(r, 'crash'); }
+          else emote(r, 'hit');
           if (!r.pend && Math.random() < 0.4){ r.pend = 'rant'; r.pendT = 0.75; r.emoCd = 4; }
           break;
         }
@@ -1595,11 +1610,22 @@ function stepRacer(r, steer, dt){
     if (r.trail.length > 34) r.trail.shift();
   }
 }
+var CR_ROLL = 0.9, CR_RUN = 1.7, CR_END = 2.05;
+function sledOff(c){ return c.t < CR_ROLL ? 4.5*smooth01(c.t/0.7) : 4.5*Math.max(0, (CR_RUN - c.t)/(CR_RUN - CR_ROLL)); }
+function crashStep(r, dt){                         /* se da de-a dura, alearga dupa sanie, sare inapoi pe ea */
+  var c = r.crash; c.t += dt;
+  r.v = c.t < CR_ROLL ? Math.max(5, c.v0*(1 - c.t/CR_ROLL)) : (c.t < CR_RUN ? 9 : 11);
+  r.z += r.v*dt; r.vx = 0; r.y = 0; r.boost = 0; r.thr = false; r.fix = false;
+  var cc = center(r.z), hz = hwAt(r.z) - 0.6; r.x = clamp(r.x, cc - hz, cc + hz);
+  if (c.t < CR_ROLL && Math.random() < 0.6) burst(r, 2);
+  if (c.t > CR_END || r.z >= L - 1) r.crash = null;
+}
 function hurt(r, a){                              /* loviturile strica sania; la capat se rupe si trebuie legata la loc */
   if (r.finished || r.brk > 0) return;
   if (r.dmg < 0.4) r.dmgDir = Math.random() < 0.5 ? -1 : 1;
   r.dmg = Math.min(1, r.dmg + a);
-  if (r.dmg >= 1){ r.brk = 2.5; r.v = Math.min(r.v, 8); r.boost = 0; burst(r, 14); r.pend = 'rant'; r.pendT = 0.75; r.emoCd = 4; if (r === player) toast('S-a rupt sania!'); }
+  if (r.dmg >= 1){ r.brk = 2.5; r.v = Math.min(r.v, 8); r.boost = 0; burst(r, 14); r.pend = 'rant'; r.pendT = 0.75; r.emoCd = 4; if (r === player) toast('S-a rupt sania!');
+    particles.push({x:r.x, y:0.6, z:r.z + 0.3, vx:(Math.random() < 0.5 ? -1 : 1)*(3 + Math.random()*3), vy:7, life:1.1, c:'#c99a6b', sz:3.2}); }
 }
 function aiPlan(r){
   if (r.dmg > 0.55) r.aiF = true; else if (r.dmg < 0.12) r.aiF = false;
@@ -1647,10 +1673,11 @@ function aiSteer(r){
 var EMO = {hit:['dizzy',1.2], branch:['angry',1.4], jump:['happy',0.8], ice:['wow',1.3], laugh:['tongue',1.2], grumble:['angry',1.8], shout:['angry',1.1], look:['wow',0.9]};
 var SND = {hit:sayHit, branch:sayOuch, jump:sayJump, ice:sayWoo, laugh:sayLaugh, grumble:sayGrumble, shout:sayShout};
 EMO.shoved = ['dizzy', 1.2]; SND.shoved = sayHit;
+EMO.crash = ['dizzy', 2.0]; SND.crash = sayHit;
 EMO.taunt = ['tongue', 1.5]; SND.taunt = sayTaunt; EMO.rant = ['angry', 1.8]; SND.rant = sayRant; EMO.comment = ['happy', 1.1]; SND.comment = sayComment;
-var NETEV = {hit:1, branch:1, jump:1, ice:1, shoved:1, rant:1};
+var NETEV = {hit:1, branch:1, jump:1, ice:1, shoved:1, rant:1, crash:1};
 var ribbonCut = false, ribbonT = 0, archShake = 0, shoveT = {}, shoveCd = {};
-var fx = [], ahead = {}, sideT = {}, cer = null;
+var fx = [], ahead = {}, sideT = {}, chaseT = {}, cer = null;
 function nearVol(r){                     /* ale mele tare; ale celorlalti mai incet, si doar cand sunt aproape */
   if (r === player) return 1;
   var dz = Math.abs(r.z - player.z);
@@ -1665,7 +1692,8 @@ function emote(r, type, fromNet){
   if (!r || !Object.prototype.hasOwnProperty.call(EMO, type)) return;
   var e = EMO[type];
   r.face = e[0]; r.faceT = e[1]; r.look = lookDir(r);
-  if (type === 'hit' || type === 'shoved'){ r.dizzy = 1.1; fx.push({r:r, t:0.5}); }
+  if (type === 'hit' || type === 'shoved' || type === 'crash'){ r.dizzy = type === 'crash' ? 2 : 1.1; fx.push({r:r, t:0.5}); }
+  if (type === 'crash' && !r.crash) r.crash = {t:0, dir:1, v0:15};
   if (type === 'shoved' && !r.off) r.off = {t:0, dir:-r.look};
   var v = nearVol(r);
   if (SND[type] && v > 0.03) SND[type](r.def.kind, v);
@@ -1680,6 +1708,8 @@ function social(dt){
     if (q.dizzy > 0) q.dizzy -= dt;
     if (q.shvT > 0) q.shvT -= dt;
     if (q.off){ q.off.t += dt; if (q.off.t > 1.15) q.off = null; }
+    if (q.remote && q.crash){ q.crash.t += dt; if (q.crash.t > CR_END) q.crash = null; }
+    if (q.dmg > 0.5 && !q.finished && state === 'race' && Math.random() < 0.22) particles.push({x:q.x + (Math.random()-0.5)*0.6, y:0.4, z:q.z + 0.1, vx:(Math.random()-0.5), vy:2.5 + Math.random()*2, life:0.8, c:'#7b84a8', sz:1.5});
     q.emoCd = (q.emoCd || 0) - dt;
     if (q.pend){ q.pendT -= dt; if (q.pendT <= 0){ var pt = q.pend; q.pend = ''; emote(q, pt); } }
   }
@@ -1693,6 +1723,11 @@ function social(dt){
       if (l.emoCd <= 0){ l.pend = Math.random() < 0.6 ? 'grumble' : 'rant'; l.pendT = 0.9; l.emoCd = 4.5; }
     }
     ahead[key] = now;
+    var fr = now ? a : b, bh = now ? b : a;
+    if (dz > 1.5 && dz < 7 && dx < 3.5 && !fr.crash && !bh.crash){
+      chaseT[key] = (chaseT[key] || 0) + dt;
+      if (chaseT[key] > 1.2 && fr.emoCd <= 0 && !(fr.faceT > 0)){ chaseT[key] = 0; emote(fr, 'look'); fr.look = bh.x >= fr.x ? 1 : -1; fr.emoCd = 6; }
+    } else chaseT[key] = 0;
     if (dz < 2.6 && dx < 6.5 && a.emoCd <= 0 && b.emoCd <= 0 && !(a.faceT > 0) && !(b.faceT > 0)){   /* alaturi: se privesc si se stramba */
       sideT[key] = (sideT[key] || 0) + dt;
       if (sideT[key] > 0.6){
@@ -1709,7 +1744,7 @@ function social(dt){
 function startFall(r){
   if (r.fall) return;
   var f = {k:'trip', ph:'air', t:0, rot:0, vy:5.5, fv:clamp(r.v*0.4, 6, 13), sx:r.x, sz:r.z, sv:Math.min(r.v, 30)*0.2, off:true, down:0, snd:true, tg:null};
-  r.walk = false; r.boost = 0; r.slip = 0; r.off = null; r.stun = 0; r.shvT = 0;
+  r.walk = false; r.boost = 0; r.slip = 0; r.off = null; r.stun = 0; r.shvT = 0; r.crash = null;
   if (r.y > 0.5){                                  /* termina in saritura: da cu capul de arcada */
     f.k = 'arch'; f.ph = 'rise'; f.off = false; f.snd = false; r.z = L + 0.2;
   } else {
@@ -1759,7 +1794,7 @@ function fallStep(r, dt){
   } else { f.down += dt; r.v = 0; }
 }
 /* ---------- imbranceala pe traseu ---------- */
-function shoveBusy(r){ return r.finished || r.fall || r.walk || r.off || r.stun > 0 || r.y > 0 || r.slip > 0; }
+function shoveBusy(r){ return r.finished || r.fall || r.crash || r.walk || r.off || r.stun > 0 || r.y > 0 || r.slip > 0; }
 function knockOff(r, away){
   r.off = {t:0, dir:away}; r.v *= 0.5; r.boost = 0; r.stun = 1.0; r.vx = away*5; r.look = -away;
   burst(r, 12); emote(r, 'shoved'); hurt(r, 0.08); r.pend = 'rant'; r.pendT = 0.75; r.emoCd = 4;
@@ -1900,6 +1935,7 @@ function update(dt){
     racers.forEach(function(r){
       if (r.fall){ fallStep(r, dt); return; }
       if (r.remote){ remoteStep(r, dt); return; }
+      if (r.crash){ crashStep(r, dt); return; }
       if (r !== player) aiPlan(r);
       stepRacer(r, r.finished ? 0 : (r === player ? steerInput() : (r.shvT > 0 ? r.shv*0.5 : aiSteer(r))), dt);
     });
@@ -1918,7 +1954,8 @@ function update(dt){
     p.x += p.vx*dt; p.y += p.vy*dt; p.vy -= 12*dt; if (p.y < 0) p.y = 0;
   }
   spdK += (clamp((player.v - 22)/26, 0, 1) - spdK) * Math.min(1, 3*dt);
-  F = F0*(1 - 0.14*spdK); CAM_H = 4 - 0.5*spdK;
+  var ck = Math.min(1, 5*dt); CAM_BACK += ((camClose ? 6.2 : 9) - CAM_BACK)*ck; camHB += ((camClose ? 3 : 4) - camHB)*ck;
+  F = F0*(1 - 0.14*spdK); CAM_H = camHB*(1 - 0.125*spdK);
   if (state === 'race' && !player.finished && player.y === 0 && player.v > 26 && Math.abs(player.vx) > 6.5 && Math.random() < 0.7)
     particles.push({x:player.x - (player.vx > 0 ? 0.6 : -0.6), y:0.15, z:player.z - 0.2, vx:-player.vx*0.5 + (Math.random()-0.5)*2, vy:2 + Math.random()*3, life:0.45});
   if (state === 'race' && soundOn){
@@ -2115,8 +2152,9 @@ var SPR = {
     ctx.fillStyle = '#b9c6e6'; ctx.beginPath(); ctx.ellipse(0.1, -0.02, 1.25, 0.62, 0, Math.PI, 0); ctx.fill();
     ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.ellipse(-0.05, -0.02, 1.15, 0.58, 0, Math.PI, 0); ctx.fill();
   },
-  sled: function(){
+  sled: function(o){
     shadow(0.7);
+    if (o && o.rot){ ctx.translate(0, -0.3 - Math.abs(Math.sin(o.rot))*0.7); ctx.rotate(o.rot); ctx.translate(0, 0.3); }
     ctx.fillStyle = '#44291f'; ctx.fillRect(-0.5, -0.2, 0.09, 0.2); ctx.fillRect(0.41, -0.2, 0.09, 0.2);
     ctx.fillStyle = '#c99a6b'; ctx.fillRect(-0.62, -0.36, 1.24, 0.18);
     ctx.fillStyle = '#8a6243'; ctx.fillRect(-0.62, -0.22, 1.24, 0.05);
@@ -2176,6 +2214,8 @@ function drawRacer(r, front){
   else {
     shadow(0.8 * (1 - Math.min(0.5, r.y*0.3)));
     var fl = r.fall && r.fall.off ? r.fall : null, pl = fl && fl.ph === 'down' ? fl : null, shv = r.shvT > 0 ? r.shv : 0;
+    var cr = r.crash || null, crRoll = cr && cr.t < CR_ROLL, crRun = cr && !crRoll && cr.t < CR_RUN,
+        hop = cr && cr.t >= CR_RUN ? Math.sin(clamp((cr.t - CR_RUN)/(CR_END - CR_RUN), 0, 1)*Math.PI)*0.7 : 0, spk = clamp((r.v - 15)/30, 0, 1);
     if (pl){                                       /* cu nasul in zapada: capul ingropat, picioarele dau din ele */
       var kick = Math.sin(pl.down*16)*Math.max(0.15, 1 - pl.down/2.2), bq = pl.bump > 0 ? Math.sin(pl.bump*40)*0.1 : 0;
       ctx.save(); ctx.beginPath(); ctx.rect(-3, -4, 6, 4.02); ctx.clip();
@@ -2190,27 +2230,34 @@ function drawRacer(r, front){
         ctx.moveTo(-1.5, -0.7 + Math.sin(fl.t*14)*0.2); ctx.quadraticCurveTo(-0.7, -1.2, 0, -0.95);
         ctx.quadraticCurveTo(0.7, -1.2, 1.5, -0.7 - Math.sin(fl.t*14)*0.2); ctx.stroke();
       }
+    } else if (crRoll){
+      ctx.translate(0, -0.9 - Math.abs(Math.sin(cr.t*10))*0.6*(1 - cr.t/CR_ROLL)); ctx.rotate(cr.t*13*cr.dir); ctx.translate(0, 0.9);
     } else {
-    ctx.translate(0, -r.y);
+    ctx.translate(0, -r.y - hop);
     ctx.rotate(lean + wob + (r.slip > 0 ? Math.sin(r.slip*13)*0.55 : 0) + shv*(0.16 + Math.sin(r.shvP*38)*0.07));
     }
-    if (fl){ /* fara sanie: a ramas in urma */ }
-    else if (r.walk){
-      /* pe jos: sania ramane in urma, trasa de sfoara; personajul paseste */
-      var ph = Math.sin(r.z*2.4);
+    if (fl || crRoll){ /* fara sanie: a ramas in urma */ }
+    else if (r.walk || crRun){
+      /* pe jos: sania ramane in urma, trasa de sfoara; personajul paseste (dupa rasturnare: alearga dupa ea) */
+      var ph = crRun ? Math.sin(cr.t*26) : Math.sin(r.z*2.4);
+      if (!crRun){
       ctx.save(); ctx.translate(0.95, 0.12); ctx.scale(0.85, 0.85);
       ctx.fillStyle = '#44291f'; ctx.fillRect(-0.5, -0.2, 0.09, 0.2); ctx.fillRect(0.41, -0.2, 0.09, 0.2);
       ctx.fillStyle = '#c99a6b'; ctx.fillRect(-0.62, -0.36, 1.24, 0.18);
       ctx.restore();
       ctx.strokeStyle = '#8a6243'; ctx.lineWidth = 0.05; ctx.beginPath(); ctx.moveTo(0.5, -0.2); ctx.lineTo(0.2, -0.95); ctx.stroke();
+      }
       ctx.fillStyle = d.fur;
       ctx.fillRect(-0.3, -0.4, 0.2, 0.4 - Math.max(0, ph)*0.14); ctx.fillRect(0.1, -0.4, 0.2, 0.4 - Math.max(0, -ph)*0.14);
       ctx.translate(0, -0.06 - Math.abs(ph)*0.05);
     } else {
       var bent = r.dmg > 0.3 ? (r.dmg - 0.3)*0.3*(r.dmgDir || 1) : 0;        /* sania stricata sta stramb si are scandura crapata */
       ctx.save(); ctx.rotate(bent + (r.fix ? Math.sin(r.z*3)*0.05 : 0));
+      if (!reduceMotion && spk > 0.65 && r.y === 0) ctx.translate((Math.random()-0.5)*0.05*spk, (Math.random()-0.5)*0.05*spk);   /* se zgaltaie la viteza */
       ctx.fillStyle = '#44291f'; ctx.fillRect(-0.5, -0.2, 0.09, 0.2); ctx.fillRect(0.41, -0.2, 0.09, 0.2);
-      ctx.fillStyle = '#c99a6b'; ctx.fillRect(-0.62, -0.36, 1.24, 0.18);
+      ctx.fillStyle = r.cook > 0 ? '#e23b4e' : (r.heat > 0.6 ? '#e58a52' : '#c99a6b');                                          /* se inroseste cand se incinge */
+      if (r.brk > 0){ ctx.fillRect(-0.62, -0.36, 0.5, 0.18); ctx.fillRect(0.22, -0.36, 0.4, 0.18); }                          /* rupta: lipseste o scandura */
+      else ctx.fillRect(-0.62, -0.36, 1.24, 0.18);
       ctx.fillStyle = '#8a6243'; ctx.fillRect(-0.62, -0.22, 1.24, 0.05);
       if (r.dmg > 0.3){ ctx.fillStyle = '#44291f'; ctx.fillRect(0.18, -0.36, 0.05, 0.18); if (r.dmg > 0.65) ctx.fillRect(-0.32, -0.36, 0.05, 0.18); }
       ctx.restore();
@@ -2218,6 +2265,20 @@ function drawRacer(r, front){
       if (r.off){                                  /* dat jos de pe sanie: cade pe o parte, apoi se urca la loc */
         var ot = r.off.t, oe = ot < 0.25 ? ot/0.25 : (ot > 0.8 ? Math.max(0, (1.15 - ot)/0.35) : 1);
         ctx.translate(r.off.dir*1.15*oe, 0.05*oe); ctx.translate(0, -0.5); ctx.rotate(r.off.dir*1.25*oe); ctx.translate(0, 0.5);
+      }
+    }
+    if (!fl && !crRoll && !r.walk && !crRun && !r.off && !shv){       /* corpul care conduce: ghemuit la viteza si la avant, pe spate la frana; labele trag de sfoara */
+      var cz = 0.09*spk + (r.thr ? 0.15 : 0) - (r.bk ? 0.07 : 0), gs = r.faceT > 0 && r.look ? r.look : 0, ai;
+      ctx.translate(0, -0.36); ctx.scale(1 + cz*0.5, 1 - cz); ctx.translate(0, 0.36);
+      ctx.strokeStyle = d.fur; ctx.fillStyle = d.fur; ctx.lineWidth = 0.16; ctx.lineCap = 'round';
+      for (ai=-1;ai<=1;ai+=2){
+        var hx, hy, pr = 0.1;
+        if (gs === ai && r.face === 'angry'){ hx = ai*0.66; hy = -1.62 + Math.sin(clock*32)*0.11; pr = 0.14; }                     /* ameninta cu pumnul */
+        else if (gs === ai && r.face === 'tongue'){ hx = ai*(0.72 + Math.sin(clock*15)*0.14); hy = -1.72; pr = 0.12; }           /* face cu mana, in bataie de joc */
+        else { hx = ai*0.56; hy = -0.64 - clamp(r.vx*ai*0.035, -0.12, 0.24); }                                                   /* trage de sfoara in viraj */
+        ctx.beginPath(); ctx.moveTo(ai*0.3, -1.04); ctx.lineTo(hx, hy); ctx.stroke();
+        ctx.beginPath(); ctx.arc(hx, hy, pr, 0, 7); ctx.fill();
+        if (hy > -1){ ctx.strokeStyle = '#8a6243'; ctx.lineWidth = 0.04; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(ai*0.5, -0.36); ctx.stroke(); ctx.strokeStyle = d.fur; ctx.lineWidth = 0.16; }
       }
     }
     if (shv){                                      /* labele care imping */
@@ -2229,18 +2290,20 @@ function drawRacer(r, front){
   }
   if (r.boost > 0){ tri(-0.4,-0.2, -0.1,-0.2, -0.25, 0.5+Math.random()*0.3, '#ffd08a'); tri(0.1,-0.2, 0.4,-0.2, 0.25, 0.5+Math.random()*0.3, '#ffd08a'); }
   if (d.kind === 'fox'){
-    ctx.fillStyle = d.fur; ctx.beginPath(); ctx.ellipse(0.62, -0.62, 0.42, 0.2, -0.7, 0, 7); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.ellipse(0.82, -0.86, 0.16, 0.13, -0.7, 0, 7); ctx.fill();
+    var tw = front ? 0 : Math.sin(r.z*0.7)*0.14;
+    ctx.fillStyle = d.fur; ctx.beginPath(); ctx.ellipse(0.62, -0.62, 0.42, 0.2, -0.7 + tw, 0, 7); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.ellipse(0.82 + tw*0.3, -0.86 - tw*0.5, 0.16, 0.13, -0.7 + tw, 0, 7); ctx.fill();
   }
   ctx.fillStyle = d.fur; ctx.beginPath(); ctx.ellipse(0, -0.82, 0.44, 0.52, 0, 0, 7); ctx.fill();
   ctx.fillStyle = d.scarf; ctx.fillRect(-0.34, -1.3, 0.68, 0.16);
-  tri(0.2, -1.26, 0.2, -1.14, 0.75 + (r.boost > 0 ? 0.55 : 0) + Math.sin(r.z*0.9)*0.08, -1.05 - r.v*0.004, d.scarf);
+  tri(0.2, -1.26, 0.2, -1.14, 0.75 + (r.boost > 0 ? 0.55 : 0) + r.v*0.011 + Math.sin(r.z*0.9)*0.08, -1.05 - r.v*0.004, d.scarf);
   ctx.fillStyle = d.fur; ctx.beginPath(); ctx.arc(0, -1.55, 0.33, 0, 7); ctx.fill();
   if (d.kind === 'fox' || d.kind === 'wolf'){
     tri(-0.31,-1.68, -0.08,-1.82, -0.26,-2.12, d.fur); tri(0.31,-1.68, 0.08,-1.82, 0.26,-2.12, d.fur);
     if (d.kind === 'fox'){ tri(-0.26,-1.98, -0.2,-1.9, -0.26,-2.12, '#141a33'); tri(0.26,-1.98, 0.2,-1.9, 0.26,-2.12, '#141a33'); }
   } else if (d.kind === 'hare'){
-    ctx.beginPath(); ctx.ellipse(-0.14, -2.12, 0.09, 0.36, -0.12, 0, 7); ctx.ellipse(0.14, -2.12, 0.09, 0.36, 0.12, 0, 7); ctx.fill();
+    var ek = front ? 0 : clamp((r.v - 10)/35, 0, 1), ef = ek*Math.sin(r.z*1.3)*0.1, ea = 0.12 + 0.5*ek;       /* urechile se culca pe spate si flutura la viteza */
+    ctx.beginPath(); ctx.ellipse(-0.14 - ea*0.3, -2.12 + ek*0.12, 0.09, 0.36, -ea + ef, 0, 7); ctx.ellipse(0.14 + ea*0.3, -2.12 + ek*0.12, 0.09, 0.36, ea + ef, 0, 7); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0, -0.45, 0.16, 0, 7); ctx.fill();
   } else {
     ctx.beginPath(); ctx.arc(-0.25, -1.8, 0.11, 0, 7); ctx.arc(0.25, -1.8, 0.11, 0, 7); ctx.fill();
@@ -2274,6 +2337,7 @@ function render(){
   for (i=0;i<obstacles.length;i++){ o = obstacles[i]; if (o.z > camZ+0.8 && o.z < camZ+DRAW) list.push(o); }
   for (i=0;i<racers.length;i++){ o = racers[i]; if (o.z > camZ+0.8 && o.z < camZ+DRAW) list.push(o); }
   for (i=0;i<racers.length;i++){ o = racers[i]; if (o.fall && o.fall.off && o.fall.sz > camZ+0.8) list.push({kind:'sled', x:o.fall.sx, z:o.fall.sz}); }
+  for (i=0;i<racers.length;i++){ o = racers[i]; if (o.crash && o.crash.t < CR_RUN && o.z + sledOff(o.crash) > camZ+0.8) list.push({kind:'sled', x:o.x + o.crash.dir*0.5*Math.min(1, o.crash.t*2), z:o.z + sledOff(o.crash), rot:o.crash.t < CR_ROLL ? o.crash.t*9*o.crash.dir : 0}); }
   if (L > camZ+0.8 && L < camZ+DRAW) list.push({kind:'ribbon', x:center(L), z:L - 0.05});
   list.sort(function(a,b){ return b.z - a.z; });
   for (i=0;i<list.length;i++){
@@ -2309,13 +2373,12 @@ function render(){
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('BUF!', fp.x, fp.y);
   }
   ctx.globalAlpha = 1;
-  ctx.fillStyle = '#ffffff';
   for (i=0;i<particles.length;i++){
     var q = particles[i], pp = proj(q.x, q.z, q.y); if (!pp) continue;
-    ctx.globalAlpha = clamp(q.life*2, 0, 1);
-    ctx.beginPath(); ctx.arc(pp.x, pp.y, Math.max(1.2, 0.13*pp.s), 0, 7); ctx.fill();
+    ctx.globalAlpha = clamp(q.life*2, 0, 1); ctx.fillStyle = q.c || '#ffffff';
+    ctx.beginPath(); ctx.arc(pp.x, pp.y, Math.max(1.2, 0.13*pp.s)*(q.sz || 1), 0, 7); ctx.fill();
   }
-  ctx.globalAlpha = 0.8;
+  ctx.globalAlpha = 0.8; ctx.fillStyle = '#ffffff';
   var sp = state === 'race' ? player.v : 4;
   for (i=0;i<flakes.length;i++){
     var f = flakes[i];
@@ -2380,7 +2443,7 @@ function frame(t){
   if (state === 'done') cerTick(dt);
   requestAnimationFrame(frame);
 }
-window.__game = {get wind(){ return wind ? {on:wind.on, air:wind.air.g.gain.value, run:wind.run.g.gain.value, roar:wind.roar.g.gain.value} : null; }, emote:function(i,t){ emote(racers[i],t); }, get cer(){ return cer; }, cx:function(z){ return center(z); }, setTrack:function(a,b){ setTrack(a,b,false); }, get branches(){ return branches.map(function(b){ return [Math.round(b.z), +((b.x0+b.x1)/2).toFixed(1)]; }); }, get track(){ return {map:mapIdx, laps:laps, L:L, LAP:LAP, obs:obstacles.length, traps:traps.map(function(t){ return [t.kind, Math.round(t.z), +t.x.toFixed(1)]; }), hills:MAP.hills}; },get racers(){ return racers; }, get mp(){ return {mode:mode, phase:mpPhase, net:netState, peers:mpPeers().length, joined:joined, locked:locked, host:amHost()}; },get state(){ return state; }, get player(){ return player; }, toLaunch:toLaunch, push:push, knock:function(i,d){ knockOff(racers[i], d||1); }, jump:function(){ jump(player); }};
+window.__game = {get obs(){ return obstacles; }, get wind(){ return wind ? {on:wind.on, air:wind.air.g.gain.value, run:wind.run.g.gain.value, roar:wind.roar.g.gain.value} : null; }, emote:function(i,t){ emote(racers[i],t); }, get cer(){ return cer; }, cx:function(z){ return center(z); }, setTrack:function(a,b){ setTrack(a,b,false); }, get branches(){ return branches.map(function(b){ return [Math.round(b.z), +((b.x0+b.x1)/2).toFixed(1)]; }); }, get track(){ return {map:mapIdx, laps:laps, L:L, LAP:LAP, obs:obstacles.length, traps:traps.map(function(t){ return [t.kind, Math.round(t.z), +t.x.toFixed(1)]; }), hills:MAP.hills}; },get racers(){ return racers; }, get mp(){ return {mode:mode, phase:mpPhase, net:netState, peers:mpPeers().length, joined:joined, locked:locked, host:amHost()}; },get state(){ return state; }, get player(){ return player; }, toLaunch:toLaunch, push:push, knock:function(i,d){ knockOff(racers[i], d||1); }, jump:function(){ jump(player); }};
 resetRace(); resize(); drawPortraits();
 requestAnimationFrame(frame);
 })();
