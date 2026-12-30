@@ -41,6 +41,16 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
   border:2px solid var(--ink)}
 #bar i.me{width:16px;height:16px;margin:-8px 0 0 -8px;border-color:var(--snow);z-index:2}
 
+.gauges{display:flex;gap:10px}
+.gauge{flex:1;display:flex;align-items:center;gap:6px;font-size:11px;font-weight:600;letter-spacing:.03em;text-transform:uppercase}
+.gauge b{flex:1;height:7px;border-radius:4px;background:rgba(20,26,51,.45);overflow:hidden}
+.gauge i{display:block;height:100%;width:0;border-radius:4px;background:var(--ember)}
+.mini{position:absolute;bottom:172px;left:16px;width:66px;padding:11px 0;font-size:14px;border-radius:14px;touch-action:none}
+#btnFix{left:90px;background:var(--shade);box-shadow:0 5px 0 #6f7fb0}
+.side-right #btnBoost{left:auto;right:90px}
+.side-right #btnFix{left:auto;right:16px}
+.mini[hidden]{display:none}
+.mini.on{filter:brightness(1.25);transform:translateY(3px)}
 /* Panouri */
 .panel{position:absolute;left:0;right:0;bottom:0;padding:24px 20px 28px;display:flex;flex-direction:column;
   align-items:flex-start;gap:14px;
@@ -171,12 +181,18 @@ button:disabled{opacity:.45;cursor:default}
       <div class="stats"><b id="speed">0</b> km/h<br><span id="time">0,0 s</span></div>
     </div>
     <div id="bar"></div>
+    <div class="gauges">
+      <div class="gauge"><span>Avânt</span><b><i id="gHeat"></i></b></div>
+      <div class="gauge"><span>Sanie</span><b><i id="gDmg"></i></b></div>
+    </div>
   </div>
 
   <div id="toast"></div>
   <button id="btnBrake" type="button" hidden>Frână</button>
   <div id="stick" hidden aria-label="Controller de direcție și viteză"><div id="knob"></div></div>
   <button id="btnJump" type="button" hidden>Sari</button>
+  <button id="btnBoost" class="mini" type="button" hidden>Avânt</button>
+  <button id="btnFix" class="mini" type="button" hidden>Repară</button>
 
   <section class="panel" id="menu">
     <h1>Derde<span>luș</span></h1>
@@ -229,6 +245,8 @@ button:disabled{opacity:.45;cursor:default}
           <li><b>Controllerul rotund:</b> în sus accelerezi, stânga și dreapta virezi, în jos frânezi.</li>
           <li><b>Lăsat liber,</b> controllerul ține sania la 70% din viteza maximă. Viteza maximă o ai doar cu el împins până sus.</li>
           <li><b>Sari:</b> butonul din colțul opus controllerului.</li>
+          <li><b>Avânt:</b> ține apăsat pentru viteză în plus. Bara „Avânt” se umple; dacă ajunge la capăt, sania se încinge și mergi încet câteva secunde.</li>
+          <li><b>Repară:</b> loviturile strică sania (bara „Sanie” scade), iar o sanie stricată e mai lentă și trage într-o parte. Ține apăsat ca s-o repari din mers; cât repari, mergi mai încet.</li>
         </ul>
         <div id="sideRow" class="hint" role="radiogroup" aria-labelledby="sideLabel">
           <span id="sideLabel">Butonul Sari (controllerul vine pe partea cealaltă):</span>
@@ -244,6 +262,8 @@ button:disabled{opacity:.45;cursor:default}
           <li><b>Săgețile stânga și dreapta sau A și D:</b> virezi.</li>
           <li><b>Săgeata jos sau S:</b> frânezi.</li>
           <li><b>Space:</b> sari.</li>
+          <li><b>Shift:</b> avânt, cât îl ții apăsat. Dacă bara „Avânt” se umple, sania se încinge și mergi încet câteva secunde.</li>
+          <li><b>R:</b> repari sania din mers, cât îl ții apăsat. Sania stricată e mai lentă și trage într-o parte.</li>
         </ul>
       </div>
       <div class="row hint"><span>Sunet:</span>
@@ -528,11 +548,94 @@ function sayCheer(kind, vol){                    /* "UUU-raaa!" dintr-o suflare:
 ['pointerdown','keydown'].forEach(function(n){ window.addEventListener(n, function(){ audio(); }, {passive:true}); });
 
 /* ---------- harti ---------- */
+/* ---------- temperament: fiecare personaj vorbeste in felul lui (silabe fara cuvinte) ---------- */
+/* rate = silabe pe secunda; vow = vocalele preferate; swing = cat de mult ii urca si coboara tonul */
+var TEMPER = {
+  fox:    {rate:7.6,  vow:'ieaei', swing:0.34, rasp:false, cons:2600, n:[6, 9, 4]},     /* iute, cantat, obraznic */
+  hare:   {rate:11.5, vow:'iieie', swing:0.22, rasp:false, cons:3400, n:[9, 14, 6]},    /* repezit, pitigaiat, se balbaie de nervi */
+  wolf:   {rate:4.4,  vow:'aouoa', swing:0.26, rasp:false, cons:1500, n:[4, 6, 3]},     /* taraganat, de sus, maraie cand se supara */
+  badger: {rate:5.2,  vow:'oxuxo', swing:0.12, rasp:true,  cons:1000, n:[4, 5, 3]}      /* morocanos, scurt, pufneste */
+};
+function syl(ac, t, d, f, a, b, c, v, vol, T, k, opt){
+  var o = {d:d, p:[[0, f*a], [0.4, f*b], [1, f*c]], v:v, vol:vol, rasp:T.rasp || (opt && opt.rasp), tract:k};
+  if (opt && opt.vib) o.vib = opt.vib;
+  if (opt && opt.trem) o.trem = opt.trem;
+  if (opt && opt.att) o.att = opt.att;
+  if (!(opt && opt.soft)) puff(ac, t - 0.022, 0.03, T.cons*k, vol*0.22);      /* consoana scurta inaintea vocalei */
+  vox(ac, t, o);
+}
+function pickV(T, i){ var a = T.vow.charAt(i % T.vow.length), b = T.vow.charAt((i + 1 + Math.floor(Math.random()*2)) % T.vow.length); return a + b; }
+function sayTaunt(kind, vol){                      /* tachinare la depasire: cantat, in bataie de joc */
+  var ac = audio(); if (!ac) return;
+  out(ac);
+  var T = TEMPER[kind] || TEMPER.wolf, f = VOICE[kind] || 300, k = TRACT[kind] || 1, t = ac.currentTime + 0.04, n = T.n[0], step = 1/T.rate, i;
+  for (i=0;i<n-1;i++){
+    var hi = i % 2 === 0, m = hi ? 1.25 + T.swing : 1.25 - T.swing*0.4;
+    if (kind === 'hare' && i % 3 === 2) m *= 1.25;
+    syl(ac, t, step*0.78, f, m, m*1.04, m*(hi ? 0.94 : 1.03), pickV(T, i), 0.6*vol, T, k);
+    t += step;
+  }
+  if (kind === 'wolf' || kind === 'badger')         /* incheie cobarand lung, plictisit de sus */
+    syl(ac, t, step*2.6, f, 1.35, 1.5, 0.72, kind === 'wolf' ? 'aou' : 'ox', 0.75*vol, T, k, {vib:5, att:0.05});
+  else                                              /* incheie urcand si ramanand sus, obraznic */
+    syl(ac, t, step*3.2, f, 1.3, 1.95, 1.75, kind === 'fox' ? 'eai' : 'iei', 0.75*vol, T, k, {vib:7.5});
+}
+function sayRant(kind, vol){                       /* cearta cand pateste ceva: tot mai tare, tot mai sus, tot mai repede */
+  var ac = audio(); if (!ac) return;
+  out(ac);
+  var T = TEMPER[kind] || TEMPER.wolf, f = VOICE[kind] || 300, k = TRACT[kind] || 1, t = ac.currentTime + 0.04, n = T.n[1], step = 1/(T.rate*1.2), i;
+  if (kind === 'wolf' || kind === 'badger'){        /* intai maraie */
+    vox(ac, t, {d:0.34, p:[[0, f*0.75], [1, f*0.95]], v:'xx', vol:0.65*vol, trem:kind === 'wolf' ? 30 : 22, rasp:true, tract:k});
+    t += 0.38;
+  }
+  for (i=0;i<n;i++){
+    var q = i/(n-1), m = 1.15 + 0.75*q, acc = i % (kind === 'hare' ? 4 : 3) === 0, d = step*(0.8 - 0.2*q);
+    if (kind === 'hare' && i > 0 && i % 4 === 0) t += 0.07;       /* isi trage sufletul intre rafale */
+    syl(ac, t, d, f, m*(acc ? 1.25 : 1.05), m*(acc ? 1.3 : 1.08), m*0.9, pickV(T, i), (0.55 + 0.4*q)*vol*(acc ? 1.1 : 0.9), T, k, {rasp:true});
+    t += step*(1 - 0.22*q);
+  }
+  if (kind === 'hare') syl(ac, t + 0.02, 0.34, f, 1.9, 2.7, 2.5, 'ii', 0.9*vol, T, k, {vib:11});                       /* tipat subtire */
+  else if (kind === 'fox'){ syl(ac, t + 0.02, 0.16, f, 2.0, 2.4, 1.8, 'ia', 0.95*vol, T, k, {rasp:true}); syl(ac, t + 0.22, 0.2, f, 2.1, 2.5, 1.5, 'ia', 0.95*vol, T, k, {rasp:true}); }   /* doua schelalaituri */
+  else if (kind === 'wolf') vox(ac, t + 0.03, {d:0.5, p:[[0, f*1.7], [0.25, f*2.1], [1, f*1.0]], v:'aou', vol:0.95*vol, rasp:true, trem:34, tract:k});   /* latrat lung */
+  else { vox(ac, t + 0.03, {d:0.2, p:[[0, f*1.9], [1, f*1.2]], v:'oa', vol:1.0*vol, rasp:true, tract:k}); puff(ac, t + 0.28, 0.2, 700*k, 0.55*vol); }  /* "HO!" + pufnit */
+}
+function sayComment(kind, vol){                    /* comentariu scurt, cu intrebare la sfarsit */
+  var ac = audio(); if (!ac) return;
+  out(ac);
+  var T = TEMPER[kind] || TEMPER.wolf, f = VOICE[kind] || 300, k = TRACT[kind] || 1, t = ac.currentTime + 0.04, n = T.n[2], step = 1/(T.rate*0.92), i;
+  for (i=0;i<n-1;i++){
+    var m = 1.1 + T.swing*(i % 2 ? -0.3 : 0.5);
+    syl(ac, t, step*0.8, f, m, m*1.05, m*0.97, pickV(T, i + 2), 0.5*vol, T, k);
+    t += step;
+  }
+  syl(ac, t, step*1.9, f, 1.05, 1.2, 1.2 + T.swing*1.6, pickV(T, 1), 0.6*vol, T, k, {att:0.03});      /* urca la final: "...ee?" */
+}
+/* ---------- suieratul de viteza: vant + talpici pe zapada, continuu; vuiet la avant; sasait cand sania e incinsa ---------- */
+var wind = null;
+function windMake(ac){
+  out(ac);
+  var n = ac.createBufferSource(); n.buffer = noiseBuf; n.loop = true;
+  function band(type, fr, q){ var b = ac.createBiquadFilter(), g = ac.createGain(); b.type = type; b.frequency.value = fr; b.Q.value = q; g.gain.value = 0; n.connect(b); b.connect(g); g.connect(master); return {f:b, g:g}; }
+  wind = {src:n, air:band('bandpass', 300, 0.9), run:band('lowpass', 170, 0.7), roar:band('bandpass', 520, 2.4), hiss:band('bandpass', 4300, 1.1)};
+  n.start();
+  return wind;
+}
+function windSet(ac, t, v, thr, cook, air){        /* v in m/s; thr = avant apasat; cook = sanie incinsa; air = in saritura */
+  var w = wind || windMake(ac), k = clamp(v/50, 0, 1.25), tc = 0.09; w.on = true;
+  w.air.f.frequency.setTargetAtTime(260 + v*34, t, tc);
+  w.air.g.gain.setTargetAtTime(0.26*k*k, t, tc);
+  w.run.g.gain.setTargetAtTime(air ? 0 : 0.5*Math.min(1, k*1.6), t, tc);
+  w.roar.f.frequency.setTargetAtTime(thr ? 520 + v*6 : 420, t, 0.2);
+  w.roar.g.gain.setTargetAtTime(thr ? 0.42 : 0, t, thr ? 0.12 : 0.25);
+  w.hiss.g.gain.setTargetAtTime(cook ? 0.16 : 0, t, cook ? 0.03 : 0.5);
+}
+function windStop(ac, t){ if (wind && wind.on){ wind.on = false; ['air','run','roar','hiss'].forEach(function(n){ wind[n].g.gain.setTargetAtTime(0, t, 0.15); }); } }
+
 var MAPS = [
-  {name:'Derdelușul satului', lap:1600, seed:20261228, amp:[10,5], per:[140,53], hills:[[900,35,6]], traps:0},
-  {name:'Serpentina',         lap:1800, seed:7781,     amp:[13,6], per:[105,41], hills:[[1000,45,7]], traps:5},
-  {name:'Dealul Mare',        lap:2000, seed:4242,     amp:[9,5],  per:[160,61], hills:[[700,60],[1450,50]], traps:4},
-  {name:'Valea Capcanelor',   lap:1700, seed:9917,     amp:[12,6], per:[120,47], hills:[[1050,55]], traps:10}
+  {name:'Derdelușul satului', lap:1600, seed:20261228, amp:[11.5,5.5], per:[140,53], hills:[[900,35,6]], traps:0, nar:[[450,70],[1250,60]]},
+  {name:'Serpentina',         lap:1800, seed:7781,     amp:[15,7], per:[105,41], hills:[[1000,45,7]], traps:5, nar:[[500,80],[1400,70]]},
+  {name:'Dealul Mare',        lap:2000, seed:4242,     amp:[10.5,5.5], per:[160,61], hills:[[700,60],[1450,50]], traps:4, nar:[[350,70],[1100,80],[1750,60]]},
+  {name:'Valea Capcanelor',   lap:1700, seed:9917,     amp:[14,7], per:[120,47], hills:[[1050,55]], traps:10, nar:[[550,70],[1350,70]]}
 ];
 var mapIdx = 0, laps = 1, MAP = MAPS[0], LAP = MAP.lap, HILL_H = 9, HILL_OUT = 140;
 function smooth01(t){ t = clamp(t, 0, 1); return t*t*(3-2*t); }
@@ -542,6 +645,15 @@ function centerOf(m, z){
   return smooth01((zz-30)/150) * smooth01((m.lap-zz-10)/150) * (m.amp[0]*Math.sin(zz/m.per[0]) + m.amp[1]*Math.sin(zz/m.per[1] + 1));
 }
 function center(z){ return centerOf(MAP, z); }
+var NAR_IN = 40;
+function hwAt(z){                                  /* jumatatea latimii pistei: mai mica pe portiunile inguste */
+  var ns = MAP.nar || [], zz = wrapZ(MAP, z), k = 0;
+  for (var i=0;i<ns.length;i++){
+    var a = ns[i][0], b = a + ns[i][1];
+    if (zz > a - NAR_IN && zz < b + NAR_IN) k = Math.max(k, smooth01((zz - a + NAR_IN)/NAR_IN)*smooth01((b + NAR_IN - zz)/NAR_IN));
+  }
+  return HW*(1 - 0.4*k);
+}
 function hgt(z){
   var hs = MAP.hills; if (!hs.length) return 0;
   var zz = wrapZ(MAP, z), h = 0;
@@ -599,8 +711,8 @@ function buildTrack(){
         }
       }
       if (Math.round(z/11) % 2 === 0){
-        scenery.push({kind:'pole', z:z+off, x:center(z)-HW-0.3, side:-1});
-        scenery.push({kind:'pole', z:z+off, x:center(z)+HW+0.3, side:1});
+        scenery.push({kind:'pole', z:z+off, x:center(z)-hwAt(z)-0.3, side:-1});
+        scenery.push({kind:'pole', z:z+off, x:center(z)+hwAt(z)+0.3, side:1});
       }
     }
     for (z = 120; z < LAP + (last ? 250 : 0); z += 170 + r()*90){
@@ -616,6 +728,18 @@ function buildTrack(){
     }
     lapObs = lapObs.filter(function(o){ return !nearHill(o.z, o.z, 12, 35); });
     lapIces = lapIces.filter(function(c){ return !nearHill(c.z, c.z+c.len, 5, 10); });
+    var ns = MAP.nar || [];
+    function nearNar(a, b){
+      for (var q=0;q<ns.length;q++) if (b > ns[q][0]-NAR_IN-8 && a < ns[q][0]+ns[q][1]+NAR_IN+8) return true;
+      return false;
+    }
+    lapObs = lapObs.filter(function(o){ return !nearNar(o.z, o.z); });
+    lapIces = lapIces.filter(function(c){ return !nearNar(c.z, c.z+c.len); });
+    for (i=0;i<ns.length;i++){
+      var zn = ns[i][0] - 110;
+      scenery.push({kind:'sign', z:zn+off, x:center(zn)-HW-1.3});
+      scenery.push({kind:'sign', z:zn+off, x:center(zn)+HW+1.3});
+    }
     for (i=0;i<hs.length;i++){
       var zs = hs[i][0] - 100;
       scenery.push({kind:'sign', z:zs+off, x:center(zs)-HW-1.3});
@@ -625,7 +749,7 @@ function buildTrack(){
     var r2 = rngMake(MAP.seed + 99);
     for (i=0;i<MAP.traps;i++){
       var tz = LAP*(i+1)/(MAP.traps+1) + (r2()-0.5)*70, tk = i % 2 ? 'slick' : 'drift', tl = tk === 'slick' ? 12 : 8,
-          to = (r2()*2-1)*(HW-2.6), bad = tz < 200 || tz > LAP-120 || nearHill(tz, tz+tl, 20, 20);
+          to = (r2()*2-1)*(HW-2.6), bad = tz < 200 || tz > LAP-120 || nearHill(tz, tz+tl, 20, 20) || nearNar(tz, tz+tl);
       for (j=0;j<lapIces.length;j++) if (tz+tl > lapIces[j].z-4 && tz < lapIces[j].z+lapIces[j].len+4) bad = true;
       if (bad) continue;
       lapTraps.push({kind:tk, z:tz, off:to, len:tl, w:4.6});
@@ -678,7 +802,7 @@ loadBest();
 
 function makeRacer(d, x){
   return {id:0, def:d, x:x, z:0, v:0, vx:0, y:0, vy:0, boost:0, stun:0, finished:false, time:0,
-    top: 34 + d.st.v*1.1, skill:1, lane:x*0.9, trail:[], lastTrail:0, walk:false, slip:0, slipDir:1, lapN:1};
+    top: 37 + d.st.v*1.3, heat:0, cook:0, hlock:false, dmg:0, dmgDir:1, brk:0, fix:false, thr:false, skill:1, lane:x*0.9, trail:[], lastTrail:0, walk:false, slip:0, slipDir:1, lapN:1};
 }
 function clearRaceFx(){
   clock = 0; particles = []; finishOrder = []; shake = 0; fx = []; ahead = {}; sideT = {}; cer = null;
@@ -720,7 +844,9 @@ function throttle(){
   if (keys.ArrowUp || keys.w || keys.W) return 1;
   return stickY;
 }
-var brakeHeld = false;
+var brakeHeld = false, boostBtn = false, fixBtn = false;
+function boostHeld(){ return boostBtn || !!keys.Shift; }
+function fixHeld(){ return fixBtn || !!keys.r || !!keys.R; }
 function braking(){ return brakeHeld || keys.ArrowDown || keys.s || keys.S; }
 var keys = {}, touchSteer = 0, touching = false, swipeY = 0, swiped = false;
 function jump(r){ if (state === 'race' && r.y === 0 && !r.finished && !r.walk && !r.off){ r.vy = 6 + r.def.st.j*0.55; r.y = 0.01; } }
@@ -779,14 +905,14 @@ cv.addEventListener('pointercancel', endTouch);
 /* ---------- UI ---------- */
 function $(id){ return document.getElementById(id); }
 var elMenu = $('menu'), elLaunch = $('launch'), elFinish = $('finish'), elHud = $('hud'), elBar = $('bar'),
-    elToast = $('toast'), elJump = $('btnJump'), elBrake = $('btnBrake');
+    elToast = $('toast'), elJump = $('btnJump'), elBrake = $('btnBrake'), elBoost = $('btnBoost'), elFix = $('btnFix');
 function fmt(t){ return t.toFixed(1).replace('.', ',') + ' s'; }
 var toastTimer = 0;
 function toast(txt){ elToast.textContent = txt; elToast.classList.add('on'); toastTimer = 0.9; }
 
 function enterLaunch(){
   state = 'launch'; meterT = 0;
-  elMenu.hidden = true; elFinish.hidden = true; elLaunch.hidden = false; elHud.hidden = true; elJump.hidden = true; elStick.hidden = true; stickReset();
+  elMenu.hidden = true; elFinish.hidden = true; elLaunch.hidden = false; elHud.hidden = true; elJump.hidden = true; elStick.hidden = true; stickReset(); miniHide();
 }
 function toLaunch(){ resetRace(); $('launchTitle').textContent = 'Ia-ți avânt'; enterLaunch(); }
 function push(){
@@ -801,7 +927,7 @@ function push(){
     r.v = 9 + 17*p;
   });
   if (mode === 'multi') clock = (performance.now() - goAt)/1000;  // cronometrul merge de la Start
-  state = 'race'; elLaunch.hidden = true; elHud.hidden = false; elJump.hidden = false; elStick.hidden = false;
+  state = 'race'; elLaunch.hidden = true; elHud.hidden = false; elJump.hidden = false; elStick.hidden = false; elBoost.hidden = false; elFix.hidden = false;
   toast(power > 0.8 ? 'Avânt perfect!' : (power > 0.45 ? 'Start bun' : 'Start moale'));
 }
 var finBest = false;
@@ -810,7 +936,7 @@ function showFinish(){
   if (mode === 'multi') mpPhase = 'done';
   finBest = best === null || player.time < best;
   if (finBest){ best = player.time; try { localStorage.setItem(bestKey(), String(best)); } catch(e){} }
-  elFinish.hidden = false; elHud.hidden = true; elJump.hidden = true; elStick.hidden = true; stickReset();
+  elFinish.hidden = false; elHud.hidden = true; elJump.hidden = true; elStick.hidden = true; stickReset(); miniHide();
   $('btnAgain').hidden = mode === 'multi';
   $('btnMenu').textContent = mode === 'multi' ? 'Înapoi în sală' : 'Meniu';
   cerStart(); renderFinish();
@@ -827,8 +953,9 @@ function renderFinish(){
   $('finText').textContent = txt;
   drawPodium(order);
 }
+function miniHide(){ elBoost.hidden = true; elFix.hidden = true; boostBtn = false; fixBtn = false; elBoost.classList.remove('on'); elFix.classList.remove('on'); }
 function toMenu(){
-  state = 'menu'; mpPhase = 'lobby'; myG = 0;
+  state = 'menu'; mpPhase = 'lobby'; myG = 0; miniHide();
   resetRace();
   elFinish.hidden = true; elLaunch.hidden = true; elHud.hidden = true; elMenu.hidden = false;
   drawPortraits(); mpUi();
@@ -890,7 +1017,7 @@ function mpSync(){
     }
     if (r.def !== defMap[p.peer]){ r.def = defMap[p.peer]; changed = true; }
     r.tx = num(s.x, -60, 60); r.tz = num(s.z, -10, L+300); r.ty = num(s.y, 0, 5);
-    r.v = num(s.v, 0, 70); r.vx = num(s.vx, -30, 30); r.walk = s.w === 1;
+    r.v = num(s.v, 0, 70); r.vx = num(s.vx, -30, 30); r.walk = s.w === 1; r.thr = s.bs === 1; r.dmg = num(s.dm, 0, 1);
     var en = Math.round(num(s.en, 0, 1e6));
     if (en !== r.evN){ var had = r.evN !== undefined; r.evN = en; if (had && typeof s.ev === 'string' && NETEV[s.ev] === 1) emote(r, s.ev, true); }
     if (s.fin === 1 && !r.finished){ r.finished = true; r.time = num(s.t, 0, 3600); finishOrder.push(r); startFall(r); changed = true; }
@@ -934,7 +1061,7 @@ function sendPresence(){
   if (mode === 'multi' && joined){
     o = {mp:1, rk:roomKey, j:myJ, lk:locked ? 1 : 0, n:nick, ch:me, st:mpPhase, g:myG, x:r2(player.x), z:r2(player.z),
       v:r2(player.v), y:r2(player.y), vx:r2(player.vx), t:r2(player.time), fin:player.finished ? 1 : 0,
-      w:player.walk ? 1 : 0, mi:mapIdx, lp:laps, ev:player.ev || '', en:player.evN || 0};
+      w:player.walk ? 1 : 0, bs:player.thr ? 1 : 0, dm:Math.round(player.dmg*10)/10, mi:mapIdx, lp:laps, ev:player.ev || '', en:player.evN || 0};
   } else {
     if (usingFb) return;
     o = {mp:0, st:'lobby', g:0};
@@ -1218,6 +1345,13 @@ $('btnStart').addEventListener('click', startPressed);
 $('btnPush').addEventListener('click', push);
 elJump.addEventListener('pointerdown', function(e){ e.preventDefault(); jump(player); });
 
+function holdBtn(el, set){
+  el.addEventListener('pointerdown', function(e){ e.preventDefault(); set(true); el.classList.add('on'); try { el.setPointerCapture(e.pointerId); } catch(err){} });
+  ['pointerup','pointercancel','lostpointercapture'].forEach(function(n){ el.addEventListener(n, function(){ set(false); el.classList.remove('on'); }); });
+  el.addEventListener('contextmenu', function(e){ e.preventDefault(); });
+}
+holdBtn(elBoost, function(v){ boostBtn = v; });
+holdBtn(elFix, function(v){ fixBtn = v; });
 elBrake.addEventListener('pointerdown', function(e){ e.preventDefault(); brakeHeld = true; });
 ['pointerup','pointercancel','pointerleave'].forEach(function(n){ elBrake.addEventListener(n, function(){ brakeHeld = false; }); });
 function updateInfo(){
@@ -1350,7 +1484,28 @@ function stepRacer(r, steer, dt){
   var vmax = r.top * (0.7 + 0.3*Math.max(0, th));
   if (r !== player) vmax += clamp((player.z - r.z)/40, -2.5, 2.5);
   if (r.boost > 0){ vmax += 14; r.boost -= dt; }
-  var offTrack = Math.abs(d) > HW;
+  /* avant cu supraincalzire, sanie stricata, reparat din mers */
+  var canAct = !r.finished && !r.walk && !r.off && r.y === 0 && r.brk <= 0;
+  var wantB = r === player ? boostHeld() : r.aiB, wantF = r === player ? fixHeld() : r.aiF;
+  r.fix = false; r.thr = false;
+  if (r.brk > 0){
+    r.brk -= dt; r.dmg = Math.max(0.4, r.dmg - 0.24*dt); vmax = 7; r.boost = 0;
+    if (r.brk <= 0 && r === player) toast('Sania e legată la loc. Repar-o!');
+  } else if (canAct && wantF && r.dmg > 0){
+    r.fix = true; r.dmg = Math.max(0, r.dmg - dt/3.5); vmax *= 0.6;
+    if (r.dmg === 0 && r === player) toast('Sanie reparată!');
+  }
+  if (r.cook > 0){
+    r.cook -= dt; vmax *= 0.55;
+    if (Math.random() < 0.5) particles.push({x:r.x + (Math.random()-0.5)*0.8, y:0.5, z:r.z + 0.2, vx:(Math.random()-0.5)*1.5, vy:5 + Math.random()*3, life:0.7});
+  } else if (canAct && wantB && !r.fix && !r.hlock && !hill){
+    r.thr = true; r.heat += dt/2.8; vmax += 8;
+    if (r.heat >= 1){ r.heat = 1; r.cook = 2.6; r.hlock = true; r.thr = false; burst(r, 10); emote(r, 'rant'); r.emoCd = 4; if (r === player){ toast('S-a încins sania!'); shake = reduceMotion ? 0 : 0.2; } }
+  }
+  if (!r.thr){ r.heat = Math.max(0, r.heat - dt/4.5); if (r.heat < 0.35 && r.cook <= 0) r.hlock = false; }
+  vmax *= 1 - 0.3*r.dmg;
+  if (r.dmg > 0.4 && r.y === 0) steer = clamp(steer + r.dmgDir*0.3*(r.dmg - 0.4)/0.6, -1, 1);
+  var hwz = hwAt(r.z), offTrack = Math.abs(d) > hwz;
   if (offTrack) vmax = 10 + st.r*1.5;
   if (r.off) vmax = Math.min(vmax, 12);
   if (r.finished) vmax = 0;
@@ -1363,17 +1518,18 @@ function stepRacer(r, steer, dt){
     if (r.v < 5){ r.walk = true; burst(r, 8); if (r === player) toast('Pe jos!'); }
   }
   else if (r === player && !r.finished && r.y === 0 && r.v > 8 && th < 0){ r.v = Math.max(8, r.v - (10 + st.b*4)*(-th)*dt); r.boost = 0; }
-  else if (r.v < vmax) r.v = Math.min(vmax, r.v + (r.boost > 0 ? 22 : 4.5 + st.a*0.9)*dt);
+  else if (r.v < vmax) r.v = Math.min(vmax, r.v + (r.boost > 0 ? 22 : (r.thr ? 14 : 4.5 + st.a*0.9))*dt);
   else r.v = Math.max(vmax, r.v - (r.finished ? 16 : (offTrack ? 30 : 5))*dt - (r.v-vmax)*1.2*dt);
   var vxT = steer * (4.6 + st.g*0.8 + r.v*(0.10 + 0.013*st.g));
-  r.vx += (vxT - r.vx) * Math.min(1, (r.y > 0 ? 2.5 : 6 + st.g)*dt);
+  r.vx += (vxT - r.vx) * Math.min(1, (r.y > 0 ? 2.5 : (6 + st.g)*(1 - 0.4*clamp((r.v - 30)/22, 0, 1)))*dt);    /* la viteza mare sania derapeaza */
   r.x += r.vx*dt; r.z += r.v*dt;
   if (r.y > 0){
     r.vy -= 20*dt; r.y += r.vy*dt;
     if (r.y <= 0){ r.y = 0; r.vy = 0; r.v *= 1 - (5 - st.l)*0.03; burst(r, 6); }
   }
   c = center(r.z);
-  r.x = clamp(r.x, c - HW - 2.5, c + HW + 2.5);
+  hwz = hwAt(r.z);
+  r.x = clamp(r.x, c - hwz - 2.5, c + hwz + 2.5);
   d = r.x - c;
   var i;
   if (!r.finished){
@@ -1401,7 +1557,7 @@ function stepRacer(r, steer, dt){
       for (i=0;i<branches.length;i++){
         var br = branches[i];
         if (br.z >= prevZ && br.z < r.z && r.x > br.x0 && r.x < br.x1){
-          r.v *= 0.88; if (r.vy > -3) r.vy = -3;
+          r.v *= 0.88; if (r.vy > -3) r.vy = -3; hurt(r, 0.06);
           for (var bq=0;bq<10;bq++) particles.push({x:r.x + (Math.random()-0.5)*1.5, y:r.y + 2 + Math.random()*0.6, z:r.z + Math.random(),
             vx:(Math.random()-0.5)*5, vy:Math.random()*2, life:0.6 + Math.random()*0.3});
           if (r === player){ toast('Au! Craca!'); shake = reduceMotion ? 0 : 0.2; }
@@ -1424,7 +1580,8 @@ function stepRacer(r, steer, dt){
         if (Math.abs(o.x - r.x) < o.r + 0.5){
           r.v *= 0.18 + 0.07*st.r; r.stun = 1.1 - 0.1*st.r; r.boost = 0;
           if (r === player){ shake = reduceMotion ? 0 : 0.35; toast('Buf!'); }
-          burst(r, 16); emote(r, 'hit');
+          burst(r, 16); emote(r, 'hit'); hurt(r, 0.3 - 0.035*st.r);
+          if (!r.pend && Math.random() < 0.4){ r.pend = 'rant'; r.pendT = 0.75; r.emoCd = 4; }
           break;
         }
       }
@@ -1437,6 +1594,17 @@ function stepRacer(r, steer, dt){
     r.trail.push({x:r.x, z:r.z, air:r.y > 0}); r.lastTrail = r.z;
     if (r.trail.length > 34) r.trail.shift();
   }
+}
+function hurt(r, a){                              /* loviturile strica sania; la capat se rupe si trebuie legata la loc */
+  if (r.finished || r.brk > 0) return;
+  if (r.dmg < 0.4) r.dmgDir = Math.random() < 0.5 ? -1 : 1;
+  r.dmg = Math.min(1, r.dmg + a);
+  if (r.dmg >= 1){ r.brk = 2.5; r.v = Math.min(r.v, 8); r.boost = 0; burst(r, 14); r.pend = 'rant'; r.pendT = 0.75; r.emoCd = 4; if (r === player) toast('S-a rupt sania!'); }
+}
+function aiPlan(r){
+  if (r.dmg > 0.55) r.aiF = true; else if (r.dmg < 0.12) r.aiF = false;
+  var lim = 0.55 + 0.3*r.skill;
+  if (r.heat >= lim) r.aiB = false; else if (r.heat < 0.1 && hash2(Math.floor(clock*1.5), r.id + 11) < 0.25) r.aiB = true;
 }
 function aiSteer(r){
   var look = 16 + r.v*0.65, target = center(r.z + r.v*0.4) + r.lane, i;
@@ -1471,13 +1639,16 @@ function aiSteer(r){
       break;
     }
   }
+  var cz = center(r.z + 4), hz = Math.min(hwAt(r.z), hwAt(r.z + 25)) - 0.9;
+  if (hz < HW - 1) target = clamp(target, cz - hz, cz + hz);
   return clamp((target - r.x)/2.2, -1, 1);
 }
 /* ---------- expresii, voci si efecte ---------- */
 var EMO = {hit:['dizzy',1.2], branch:['angry',1.4], jump:['happy',0.8], ice:['wow',1.3], laugh:['tongue',1.2], grumble:['angry',1.8], shout:['angry',1.1], look:['wow',0.9]};
 var SND = {hit:sayHit, branch:sayOuch, jump:sayJump, ice:sayWoo, laugh:sayLaugh, grumble:sayGrumble, shout:sayShout};
 EMO.shoved = ['dizzy', 1.2]; SND.shoved = sayHit;
-var NETEV = {hit:1, branch:1, jump:1, ice:1, shoved:1};
+EMO.taunt = ['tongue', 1.5]; SND.taunt = sayTaunt; EMO.rant = ['angry', 1.8]; SND.rant = sayRant; EMO.comment = ['happy', 1.1]; SND.comment = sayComment;
+var NETEV = {hit:1, branch:1, jump:1, ice:1, shoved:1, rant:1};
 var ribbonCut = false, ribbonT = 0, archShake = 0, shoveT = {}, shoveCd = {};
 var fx = [], ahead = {}, sideT = {}, cer = null;
 function nearVol(r){                     /* ale mele tare; ale celorlalti mai incet, si doar cand sunt aproape */
@@ -1518,17 +1689,17 @@ function social(dt){
     var key = i*16 + j, now = a.z > b.z, dz = Math.abs(a.z - b.z), dx = Math.abs(a.x - b.x);
     if (ahead[key] !== undefined && ahead[key] !== now && dz < 10 && dx < 10){      /* depasire: unul rade, celalalt bombane */
       var w = now ? a : b, l = now ? b : a;
-      if (w.emoCd <= 0){ emote(w, 'laugh'); w.emoCd = 3.5; }
-      if (l.emoCd <= 0){ l.pend = 'grumble'; l.pendT = 0.7; l.emoCd = 4.5; }
+      if (w.emoCd <= 0){ emote(w, Math.random() < 0.5 ? 'laugh' : 'taunt'); w.emoCd = 3.5; }
+      if (l.emoCd <= 0){ l.pend = Math.random() < 0.6 ? 'grumble' : 'rant'; l.pendT = 0.9; l.emoCd = 4.5; }
     }
     ahead[key] = now;
     if (dz < 2.6 && dx < 6.5 && a.emoCd <= 0 && b.emoCd <= 0 && !(a.faceT > 0) && !(b.faceT > 0)){   /* alaturi: se privesc si se stramba */
       sideT[key] = (sideT[key] || 0) + dt;
       if (sideT[key] > 0.6){
         sideT[key] = 0;
-        var first = Math.random() < 0.5 ? a : b, second = first === a ? b : a, pick = ['shout','laugh','look'][Math.floor(Math.random()*3)];
+        var first = Math.random() < 0.5 ? a : b, second = first === a ? b : a, pick = ['shout','laugh','look','comment','comment'][Math.floor(Math.random()*5)];
         emote(first, pick); first.emoCd = 4;
-        second.pend = pick === 'shout' ? (Math.random() < 0.5 ? 'shout' : 'look') : (pick === 'laugh' ? 'grumble' : 'laugh');
+        second.pend = pick === 'shout' ? (Math.random() < 0.5 ? 'shout' : 'look') : (pick === 'laugh' ? 'grumble' : (pick === 'comment' ? (Math.random() < 0.5 ? 'comment' : 'taunt') : 'laugh'));
         second.pendT = 0.75; second.emoCd = 5;
       }
     } else sideT[key] = 0;
@@ -1591,7 +1762,7 @@ function fallStep(r, dt){
 function shoveBusy(r){ return r.finished || r.fall || r.walk || r.off || r.stun > 0 || r.y > 0 || r.slip > 0; }
 function knockOff(r, away){
   r.off = {t:0, dir:away}; r.v *= 0.5; r.boost = 0; r.stun = 1.0; r.vx = away*5; r.look = -away;
-  burst(r, 12); emote(r, 'shoved');
+  burst(r, 12); emote(r, 'shoved'); hurt(r, 0.08); r.pend = 'rant'; r.pendT = 0.75; r.emoCd = 4;
   r.look = -away;
   if (r === player){ shake = reduceMotion ? 0 : 0.25; toast('Te-au dat jos de pe sanie!'); }
 }
@@ -1729,6 +1900,7 @@ function update(dt){
     racers.forEach(function(r){
       if (r.fall){ fallStep(r, dt); return; }
       if (r.remote){ remoteStep(r, dt); return; }
+      if (r !== player) aiPlan(r);
       stepRacer(r, r.finished ? 0 : (r === player ? steerInput() : (r.shvT > 0 ? r.shv*0.5 : aiSteer(r))), dt);
     });
     contacts(dt);
@@ -1745,18 +1917,26 @@ function update(dt){
     if (p.life <= 0){ particles.splice(k,1); continue; }
     p.x += p.vx*dt; p.y += p.vy*dt; p.vy -= 12*dt; if (p.y < 0) p.y = 0;
   }
+  spdK += (clamp((player.v - 22)/26, 0, 1) - spdK) * Math.min(1, 3*dt);
+  F = F0*(1 - 0.14*spdK); CAM_H = 4 - 0.5*spdK;
+  if (state === 'race' && !player.finished && player.y === 0 && player.v > 26 && Math.abs(player.vx) > 6.5 && Math.random() < 0.7)
+    particles.push({x:player.x - (player.vx > 0 ? 0.6 : -0.6), y:0.15, z:player.z - 0.2, vx:-player.vx*0.5 + (Math.random()-0.5)*2, vy:2 + Math.random()*3, life:0.45});
+  if (state === 'race' && soundOn){
+    var wac = audio();
+    if (wac && wac.state === 'running') windSet(wac, wac.currentTime, player.v, player.thr, player.cook > 0, player.y > 0 || !!player.fall);
+  } else if (AC && wind) windStop(AC, AC.currentTime);
   camZ = player.z - CAM_BACK; camG = hgt(player.z);
   camX += (player.x - camX) * Math.min(1, 6*dt);
 }
 
 /* ---------- desen ---------- */
-var W = 0, H = 0, DPR = 1, F = 1, HOR = 0, mounts = [];
+var W = 0, H = 0, DPR = 1, F = 1, F0 = 1, spdK = 0, HOR = 0, mounts = [];
 function resize(){
   var rc = cv.getBoundingClientRect();
   DPR = Math.min(window.devicePixelRatio || 1, 2);
   W = Math.max(200, rc.width); H = Math.max(200, rc.height);
   cv.width = Math.round(W*DPR); cv.height = Math.round(H*DPR);
-  F = 0.9*H; HOR = 0.3*H;
+  F0 = 0.9*H; F = F0; HOR = 0.3*H;
   flakes = [];
   for (var i=0;i<(reduceMotion?0:70);i++) flakes.push({x:Math.random()*W, y:Math.random()*H, s:0.6+Math.random()*1.6});
 }
@@ -1788,7 +1968,7 @@ function buildSky(){
 }
 function hiddenAt(p){ return skyOn && p.y > sky[Math.max(0, Math.min(sky.length-1, Math.floor(p.dz/4)))] + 3; }
 function mix(a,b,t){ return 'rgb(' + Math.round(a[0]+(b[0]-a[0])*t) + ',' + Math.round(a[1]+(b[1]-a[1])*t) + ',' + Math.round(a[2]+(b[2]-a[2])*t) + ')'; }
-var OFFSNOW = [200,210,239], UP_A = [246,226,214], UP_B = [238,212,200], SLICK = [70,92,150], DRIFT = [255,255,255];
+var NARB = [110,124,180], OFFSNOW = [200,210,239], UP_A = [246,226,214], UP_B = [238,212,200], SLICK = [70,92,150], DRIFT = [255,255,255];
 var SNOW_A = [240,245,252], SNOW_B = [224,233,248], FOG = [226,190,205], BANK = [168,184,224], ICE = [150,214,240];
 function fogT(dz){ return Math.pow(clamp(dz/DRAW, 0, 1), 1.6); }
 
@@ -1837,8 +2017,9 @@ function drawGround(){
       var dn = Math.max(0.7, z - camZ), ya = HOR + (CAM_H + camG - hgt(camZ + dn))*F/dn, yb = HOR + (CAM_H + camG - hgt(z1))*F/(z1 - camZ);
       ctx.fillStyle = mix(OFFSNOW, FOG, t); ctx.fillRect(0, yb - 0.6, W, ya - yb + 1.2);
     }
-    quad(z, z1, c0-HW-0.9, c0+HW+0.9, c1-HW-0.9, c1+HW+0.9, mix(BANK, FOG, t));
-    quad(z, z1, c0-HW, c0+HW, c1-HW, c1+HW, mix(up ? (even?UP_A:UP_B) : (even?SNOW_A:SNOW_B), FOG, t));
+    var h0 = hwAt(z), h1 = hwAt(z1);
+    quad(z, z1, c0-h0-0.9, c0+h0+0.9, c1-h1-0.9, c1+h1+0.9, mix(h0 < HW - 0.3 ? NARB : BANK, FOG, t));
+    quad(z, z1, c0-h0, c0+h0, c1-h1, c1+h1, mix(up ? (even?UP_A:UP_B) : (even?SNOW_A:SNOW_B), FOG, t));
   }
   for (i=0;i<traps.length;i++){
     var tp = traps[i];
@@ -1990,7 +2171,7 @@ var SPR = {
   }
 };
 function drawRacer(r, front){
-  var d = r.def, lean = clamp(r.vx*0.028, -0.3, 0.3), wob = r.stun > 0 ? Math.sin(r.stun*40)*0.12 : 0;
+  var d = r.def, lean = clamp(r.vx*0.05, -0.52, 0.52), wob = r.stun > 0 ? Math.sin(r.stun*40)*0.12 : 0;
   if (front){ ctx.translate(0, 0.3); if (r.bow) ctx.scale(1 + 0.1*r.bow, 1 - 0.34*r.bow); }
   else {
     shadow(0.8 * (1 - Math.min(0.5, r.y*0.3)));
@@ -2026,9 +2207,14 @@ function drawRacer(r, front){
       ctx.fillRect(-0.3, -0.4, 0.2, 0.4 - Math.max(0, ph)*0.14); ctx.fillRect(0.1, -0.4, 0.2, 0.4 - Math.max(0, -ph)*0.14);
       ctx.translate(0, -0.06 - Math.abs(ph)*0.05);
     } else {
+      var bent = r.dmg > 0.3 ? (r.dmg - 0.3)*0.3*(r.dmgDir || 1) : 0;        /* sania stricata sta stramb si are scandura crapata */
+      ctx.save(); ctx.rotate(bent + (r.fix ? Math.sin(r.z*3)*0.05 : 0));
       ctx.fillStyle = '#44291f'; ctx.fillRect(-0.5, -0.2, 0.09, 0.2); ctx.fillRect(0.41, -0.2, 0.09, 0.2);
       ctx.fillStyle = '#c99a6b'; ctx.fillRect(-0.62, -0.36, 1.24, 0.18);
       ctx.fillStyle = '#8a6243'; ctx.fillRect(-0.62, -0.22, 1.24, 0.05);
+      if (r.dmg > 0.3){ ctx.fillStyle = '#44291f'; ctx.fillRect(0.18, -0.36, 0.05, 0.18); if (r.dmg > 0.65) ctx.fillRect(-0.32, -0.36, 0.05, 0.18); }
+      ctx.restore();
+      if (r.thr){ tri(-0.6,-0.1, -0.3,-0.1, -0.5, 0.45+Math.random()*0.35, '#ffffff'); tri(0.3,-0.1, 0.6,-0.1, 0.5, 0.45+Math.random()*0.35, '#ffffff'); }
       if (r.off){                                  /* dat jos de pe sanie: cade pe o parte, apoi se urca la loc */
         var ot = r.off.t, oe = ot < 0.25 ? ot/0.25 : (ot > 0.8 ? Math.max(0, (1.15 - ot)/0.35) : 1);
         ctx.translate(r.off.dir*1.15*oe, 0.05*oe); ctx.translate(0, -0.5); ctx.rotate(r.off.dir*1.25*oe); ctx.translate(0, 0.5);
@@ -2079,6 +2265,7 @@ function render(){
   ctx.setTransform(DPR,0,0,DPR,0,0);
   var sx = 0, sy = 0;
   if (shake > 0){ sx = (Math.random()-0.5)*18*shake; sy = (Math.random()-0.5)*18*shake; }
+  else if (!reduceMotion && state === 'race' && spdK > 0.6){ var jt = (spdK - 0.6)*4 + (player.thr ? 1.5 : 0); sx = (Math.random()-0.5)*jt; sy = (Math.random()-0.5)*jt; }
   ctx.translate(sx, sy);
   drawSky(); drawGround();
 
@@ -2138,6 +2325,13 @@ function render(){
     ctx.fillRect(f.x, f.y, f.s*1.3, f.s*1.3 + sp*0.08*f.s);
   }
   ctx.globalAlpha = 1;
+  if (player.thr && !reduceMotion && state === 'race'){   /* avant: dungi rare, calde */
+    ctx.strokeStyle = 'rgba(255,208,138,.55)'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+    for (i=0;i<12;i++){
+      var ang2 = hash2(i+7, Math.floor(clock*24))*6.283, q0 = H*(0.34 + 0.12*hash2(i+90, Math.floor(clock*24))), q1 = q0 + H*0.16;
+      ctx.beginPath(); ctx.moveTo(W/2 + Math.cos(ang2)*q0, H*0.55 + Math.sin(ang2)*q0); ctx.lineTo(W/2 + Math.cos(ang2)*q1, H*0.55 + Math.sin(ang2)*q1); ctx.stroke();
+    }
+  }
   if (player.boost > 0){                          /* super viteza: margini albastrite si dungi care fug spre margini */
     var vg = ctx.createRadialGradient(W/2, H*0.55, H*0.28, W/2, H*0.55, H*0.75);
     vg.addColorStop(0, 'rgba(120,190,255,0)'); vg.addColorStop(1, 'rgba(120,190,255,' + (0.38*Math.min(1, player.boost*2)).toFixed(2) + ')');
@@ -2172,6 +2366,9 @@ function hud(){
   if (player.finished) place = ranking().indexOf(player) + 1;
   $('place').textContent = place;
   $('speed').textContent = Math.round(player.v*3.6);
+  var gh = $('gHeat'), gd = $('gDmg'), hp = 1 - player.dmg;
+  gh.style.width = (player.heat*100).toFixed(0) + '%'; gh.style.background = player.cook > 0 || player.hlock ? '#e23b4e' : (player.heat > 0.75 ? '#ff8a3d' : '#ffd23a');
+  gd.style.width = (hp*100).toFixed(0) + '%'; gd.style.background = hp < 0.35 ? '#e23b4e' : (hp < 0.65 ? '#ffd23a' : '#3cc46a');
   $('time').textContent = fmt(player.finished ? player.time : clock) + (laps > 1 ? ' · tura ' + Math.min(laps, Math.floor(Math.max(0, player.z)/LAP) + 1) + '/' + laps : '');
 }
 
@@ -2183,7 +2380,7 @@ function frame(t){
   if (state === 'done') cerTick(dt);
   requestAnimationFrame(frame);
 }
-window.__game = {emote:function(i,t){ emote(racers[i],t); }, get cer(){ return cer; }, cx:function(z){ return center(z); }, setTrack:function(a,b){ setTrack(a,b,false); }, get branches(){ return branches.map(function(b){ return [Math.round(b.z), +((b.x0+b.x1)/2).toFixed(1)]; }); }, get track(){ return {map:mapIdx, laps:laps, L:L, LAP:LAP, obs:obstacles.length, traps:traps.map(function(t){ return [t.kind, Math.round(t.z), +t.x.toFixed(1)]; }), hills:MAP.hills}; },get racers(){ return racers; }, get mp(){ return {mode:mode, phase:mpPhase, net:netState, peers:mpPeers().length, joined:joined, locked:locked, host:amHost()}; },get state(){ return state; }, get player(){ return player; }, toLaunch:toLaunch, push:push, knock:function(i,d){ knockOff(racers[i], d||1); }, jump:function(){ jump(player); }};
+window.__game = {get wind(){ return wind ? {on:wind.on, air:wind.air.g.gain.value, run:wind.run.g.gain.value, roar:wind.roar.g.gain.value} : null; }, emote:function(i,t){ emote(racers[i],t); }, get cer(){ return cer; }, cx:function(z){ return center(z); }, setTrack:function(a,b){ setTrack(a,b,false); }, get branches(){ return branches.map(function(b){ return [Math.round(b.z), +((b.x0+b.x1)/2).toFixed(1)]; }); }, get track(){ return {map:mapIdx, laps:laps, L:L, LAP:LAP, obs:obstacles.length, traps:traps.map(function(t){ return [t.kind, Math.round(t.z), +t.x.toFixed(1)]; }), hills:MAP.hills}; },get racers(){ return racers; }, get mp(){ return {mode:mode, phase:mpPhase, net:netState, peers:mpPeers().length, joined:joined, locked:locked, host:amHost()}; },get state(){ return state; }, get player(){ return player; }, toLaunch:toLaunch, push:push, knock:function(i,d){ knockOff(racers[i], d||1); }, jump:function(){ jump(player); }};
 resetRace(); resize(); drawPortraits();
 requestAnimationFrame(frame);
 })();
