@@ -206,7 +206,7 @@ button:disabled{opacity:.45;cursor:default}
   <button id="btnCam" class="mini" type="button" hidden>Cameră</button>
 
   <section class="panel" id="menu">
-    <h1>Derde<span>luș</span> <small id="ver">v1.9 · 31.12.2026</small></h1>
+    <h1>Derde<span>luș</span> <small id="ver">v1.10 · 31.12.2026</small></h1>
     <div class="tabs" role="tablist">
       <button class="seg" id="tabBtnPlay" type="button" role="tab" aria-controls="tabPlay">Joc</button>
       <button class="seg" id="tabBtnHelp" type="button" role="tab" aria-controls="tabHelp">Instrucțiuni</button>
@@ -289,6 +289,7 @@ button:disabled{opacity:.45;cursor:default}
         <li><b>Animalele</b> traversează pârtia doar la „Un jucător”. Șoarecii, șobolanii și veverițele doar se sperie. Mielul te încetinește, pisica de munte (o vezi din timp în brad) te face să derapezi. Ursul și cioara te trântesc în zăpadă: ursul ridicat în două labe nu poate fi sărit, cel în patru labe îl sare doar Iepurele, iar ciorile lovesc doar pe cine sare.</li>
         <li><b>Crengile și pietrele mici</b> ieșite din zăpadă nu te doboară, dar te încetinesc. Le sare orice personaj.</li>
         <li><b>Crăcile:</b> deasupra unor bușteni atârnă craca unui copac de pe margine. Dacă sari acolo prea sus, dai cu capul de ea și pierzi puțin din viteză. O vezi din timp, deci poți ocoli bușteanul.</li>
+        <li><b>Limba scoasă:</b> cine depășește scoate limba la cel depășit și apoi râde. Sunetul e o înregistrare reală („tongue sounds”, freesound_community, de pe Pixabay).</li>
         <li><b>Mutre și voci:</b> personajele țipă la lovituri, strigă „iupii" când sar un buștean, se strâmbă și se ceartă când sunt alături, râd când depășesc și bombăne când sunt depășite. La final fac plecăciuni. Sunetul se oprește din butonul de mai sus.</li>
         <li><b>O lovitură</b> îți taie o mare parte din viteză și te amețește circa o secundă.</li>
         <li><b>Fâșiile albastre de gheață</b> îți dau un plus de viteză pentru puțin peste o secundă. În aer nu le prinzi.</li>
@@ -378,6 +379,7 @@ function audio(){
   if (!AC){
     var C = window.AudioContext || window.webkitAudioContext; if (!C) return null;
     try { AC = new C(); } catch(e){ return null; }
+    if (typeof razzLoad === 'function') razzLoad(AC);           /* inregistrarea se decodeaza de la prima atingere */
   }
   if (AC.state === 'suspended'){ try { AC.resume(); } catch(e){} }
   return AC;
@@ -393,6 +395,7 @@ function out(ac){
     noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
     var nd = noiseBuf.getChannelData(0); for (var i=0;i<nd.length;i++) nd[i] = Math.random()*2 - 1;
     raspCurve = new Float32Array(256); for (i=0;i<256;i++){ var x = i/127.5 - 1; raspCurve[i] = Math.tanh(x*6); }
+    if (typeof razzLoad === 'function') razzLoad(ac);       /* inregistrarea se decodeaza din timp */
   }
   return master;
 }
@@ -703,6 +706,38 @@ function sayAnimal(kind, vol){
     }
   }
 }
+/* limba scoasa: inregistrare reala (ultima parte din "tongue sounds", freesound_community, de pe Pixabay), redata cu alt ton pe fiecare personaj */
+var RAZZ_B64 = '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Z2rBVR4Szv//+wFQ1BXbhoOhtQQKswxhUQHQSJ1skdd+H/hiUSuo8sslll//zJlBAnQyNZbDL+yfqif0TdjFMDFv6hVmKNiwsI///iv/+1LEZwNJQIEWTDBjQSYJ4EGUjGj//+BRQSGlTEFNRTMuMTAwVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/7UsR7A8gQosDMDEvAAAA0gAAABFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV';
+var RAZZ = {fox:1.12, hare:1.3, wolf:0.9, badger:0.78}, razzBuf = null, razzBusy = false;
+function razzLoad(ac){
+  if (razzBuf || razzBusy) return;
+  razzBusy = true;
+  try {
+    var bin = atob(RAZZ_B64), u8 = new Uint8Array(bin.length), i; for (i=0;i<bin.length;i++) u8[i] = bin.charCodeAt(i);
+    var done = function(b){ razzBuf = b; razzBusy = false; }, fail = function(){ razzBusy = false; }, pr = ac.decodeAudioData(u8.buffer, done, fail);
+    if (pr && pr.catch) pr.catch(fail);
+  } catch(e){ razzBusy = false; }
+}
+/* tonul nu sta pe loc: 0 = urca si coboara, 1 = doua note in bataie de joc (sus, apoi jos si lung), 2 = tremurat */
+var razzShape = 1;
+function sayRazz(kind, vol, shape){
+  var ac = audio(); if (!ac) return;
+  out(ac);
+  if (!razzBuf){ razzLoad(ac); return; }
+  var base = RAZZ[kind] || 1, t = ac.currentTime + 0.02, v = vol || 1, D = razzBuf.duration, sh = shape === undefined ? razzShape : shape, i;   /* in joc: formele 0, 1 si 2, pe rand la intamplare */
+  function play(t0, r0, pts, off, len, g0){                 /* pts = [[fractie din durata, ton relativ], ...] */
+    var s = ac.createBufferSource(), g = ac.createGain(), d = (len || D)/ (base*r0), j;
+    s.buffer = razzBuf; s.playbackRate.setValueAtTime(base*r0*pts[0][1], t0);
+    for (j=1;j<pts.length;j++) s.playbackRate.linearRampToValueAtTime(base*r0*pts[j][1], t0 + d*pts[j][0]);
+    g.gain.setValueAtTime(0.95*v*(g0 || 1), t0); if (len){ g.gain.setValueAtTime(0.95*v*(g0 || 1), t0 + d*0.8); g.gain.linearRampToValueAtTime(0.0001, t0 + d); }
+    s.connect(g); g.connect(out(ac)); s.start(t0, off || 0, len ? len*1.2 : undefined); if (len) s.stop(t0 + d + 0.02);
+    return d;
+  }
+  if (sh === 0) play(t, 1, [[0, 0.85], [0.35, 1.3], [1, 0.72]]);
+  else if (sh === 1){ var d1 = play(t, 1.22, [[0, 1], [1, 1.05]], 0, D*0.5); play(t + d1*0.92, 0.86, [[0, 1.05], [0.3, 1], [1, 0.8]]); }
+  else if (sh === 2){ var pts = [[0, 1]]; for (i=1;i<=8;i++) pts.push([i/8, i % 2 ? 1.2 : 0.86]); play(t, 1, pts); }
+}
+function razzDur(kind, sh){ return (sh === 1 ? 1.02 : 0.68)/(RAZZ[kind] || 1); }
 var MAPS = [
   {name:'Derdelușul satului', lap:3200, seed:20261228, amp:[11.5,5.5], per:[140,53], hills:[[1300,90,14,0.75],[1800,35,6]], traps:0, nar:[[900,70],[2500,60]]},
   {name:'Serpentina',         lap:3600, seed:7781,     amp:[15,7], per:[105,41], hills:[[1450,90,14,0.75],[2000,45,7]], traps:5, nar:[[1000,80],[2800,70]]},
@@ -1780,7 +1815,7 @@ function hurt(r, a){                              /* loviturile strica sania; la
 var critters = [];
 /* n = cate pe tur, r = raza, v = viteza laterala (m/s), trig = la cati metri in fata jucatorului pornesc */
 var CRIT = {
-  lamb:{n:2, r:0.6, v:4.2, trig:62}, mouse:{n:4, r:0.3, v:6.5, trig:50}, rat:{n:2, r:0.35, v:5.5, trig:52}, squirrel:{n:3, r:0.35, v:7, trig:48},
+  lamb:{n:2, r:0.6, v:4.2, trig:62}, mouse:{n:6, r:0.3, v:6.5, trig:50}, rat:{n:4, r:0.35, v:5.5, trig:52}, squirrel:{n:5, r:0.35, v:7, trig:48},
   cat:{n:2, r:0.55, v:6.5, trig:46}, bear:{n:1, r:1.15, v:2.3, trig:95}, crow:{n:3, r:0.6, v:6.5, trig:70}
 };
 function buildCritters(){
@@ -1794,10 +1829,16 @@ function buildCritters(){
     var span = (LAP - 500)/kinds.length;
     for (i=0;i<kinds.length;i++){
       var z = 300 + span*(i + 0.15 + r()*0.7), tries = 0, side = r() < 0.5 ? -1 : 1, K = CRIT[kinds[i]], vv = K.v*(0.85 + r()*0.3), dg = r() < 0.5, up = r() < 0.5;
-      while ((onHill(z) || onHill(z - 30) || hwAt(z) < HW - 0.5) && tries < 9){ z += 35; tries++; }      /* nu pe urcus si nu in ingustare */
+      function nearSign(q){                                 /* semnele galbene stau pe margine: animalul nu se ascunde dupa ele */
+        var a, hsn = MAP.hills, nsn = MAP.nar || [];
+        for (a=0;a<hsn.length;a++) if (Math.abs(q - (hsn[a][0] - 100)) < 25) return true;
+        for (a=0;a<nsn.length;a++) if (Math.abs(q - (nsn[a][0] - 110)) < 25) return true;
+        return false;
+      }
+      while ((onHill(z) || onHill(z - 30) || hwAt(z) < HW - 0.5 || nearSign(z)) && tries < 9){ z += 35; tries++; }      /* nu pe urcus si nu in ingustare */
       if (tries >= 9 || z > LAP - 150) continue;
       var air = kinds[i] === 'crow', tree = kinds[i] === 'cat';
-      critters.push({id:id++, kind:kinds[i], z:z + k*LAP, side:side, dir:-side, off:side*(HW + (tree ? 1.5 : (air ? 2.6 : 1.6))), x:0, y:tree ? 2.55 : (air ? 2 : 0),
+      critters.push({id:id++, kind:kinds[i], z:z + k*LAP, side:side, dir:-side, off:side*(HW + (tree ? -0.9 : (air ? 2.6 : 1.6))), x:0, y:tree ? 2.5 : (air ? 2 : 0),
         st:'wait', t:0, v:vv, r:K.r, dodge:dg, up:up, stood:false, spooked:false, scare:0, hit:{}});
     }
   }
@@ -1830,7 +1871,7 @@ function crittersStep(dt){
       if (player.z > c.z - K.trig){ c.st = c.kind === 'cat' ? 'leap' : 'go'; c.t = 0; if (c.kind === 'crow' || c.kind === 'cat') critSay(c); }
     } else if (c.st === 'leap'){                       /* pisica sare din brad pe partie */
       var u = Math.min(1, c.t/0.75);
-      c.off = c.side*(HW + 1.5 - u*4.6); c.y = 2.6*(1 - u) + 1.3*Math.sin(Math.PI*u);
+      c.off = c.side*(HW - 0.9 - u*2.6); c.y = 2.5*(1 - u) + 1.2*Math.sin(Math.PI*u);
       if (u >= 1){ c.st = 'go'; c.y = 0; }
     } else if (c.st === 'go'){
       var sp = c.v*(c.scare > 0 && c.kind !== 'bear' ? 2.6 : 1);
@@ -1922,6 +1963,8 @@ var EMO = {hit:['dizzy',1.2], branch:['angry',1.4], jump:['happy',0.8], ice:['wo
 var SND = {hit:sayHit, branch:sayOuch, jump:sayJump, ice:sayWoo, laugh:sayLaugh, grumble:sayGrumble, shout:sayShout};
 EMO.shoved = ['dizzy', 1.2]; SND.shoved = sayHit;
 EMO.crash = ['dizzy', 2.0]; SND.crash = sayHit;
+EMO.razz = ['tongue', 1.0]; SND.razz = function(k, v){ sayRazz(k, v); };
+EMO.laugh = ['happy', 1.2];
 EMO.taunt = ['tongue', 1.5]; SND.taunt = sayTaunt; EMO.rant = ['angry', 1.8]; SND.rant = sayRant; EMO.comment = ['happy', 1.1]; SND.comment = sayComment;
 var NETEV = {hit:1, branch:1, jump:1, ice:1, shoved:1, rant:1, crash:1};
 var ribbonCut = false, ribbonT = 0, archShake = 0, shoveT = {}, shoveCd = {};
@@ -1940,6 +1983,7 @@ function emote(r, type, fromNet){
   if (!r || !Object.prototype.hasOwnProperty.call(EMO, type)) return;
   var e = EMO[type];
   r.face = e[0]; r.faceT = e[1]; r.look = lookDir(r);
+  if (type === 'hit' || type === 'shoved' || type === 'crash') r.pop = 0.7;
   if (type === 'hit' || type === 'shoved' || type === 'crash'){ r.dizzy = type === 'crash' ? 2 : 1.1; fx.push({r:r, t:0.5}); }
   if (type === 'crash' && !r.crash) r.crash = {t:0, dir:1, v0:15};
   if (type === 'shoved' && !r.off) r.off = {t:0, dir:-r.look};
@@ -1952,6 +1996,7 @@ function social(dt){
   for (i=fx.length-1;i>=0;i--){ fx[i].t -= dt; if (fx[i].t <= 0) fx.splice(i, 1); }
   for (i=0;i<racers.length;i++){
     var q = racers[i];
+    if (q.pop > 0) q.pop -= dt;
     if (q.faceT > 0){ q.faceT -= dt; if (q.faceT <= 0){ q.face = ''; q.look = 0; } }
     if (q.dizzy > 0) q.dizzy -= dt;
     if (q.shvT > 0) q.shvT -= dt;
@@ -1967,8 +2012,8 @@ function social(dt){
     var key = i*16 + j, now = a.z > b.z, dz = Math.abs(a.z - b.z), dx = Math.abs(a.x - b.x);
     if (ahead[key] !== undefined && ahead[key] !== now && dz < 10 && dx < 10){      /* depasire: unul rade, celalalt bombane */
       var w = now ? a : b, l = now ? b : a;
-      if (w.emoCd <= 0){ emote(w, Math.random() < 0.5 ? 'laugh' : 'taunt'); w.emoCd = 3.5; }
-      if (l.emoCd <= 0){ l.pend = Math.random() < 0.6 ? 'grumble' : 'rant'; l.pendT = 0.9; l.emoCd = 4.5; }
+      if (w.emoCd <= 0){ razzShape = Math.floor(Math.random()*3); emote(w, 'razz'); w.faceT = razzDur(w.def.kind, razzShape); w.pend = 'laugh'; w.pendT = w.faceT + 0.05; w.emoCd = 4.5; }          /* scoate limba, apoi rade */
+      if (l.emoCd <= 0 && !l.pend){ l.pend = Math.random() < 0.6 ? 'grumble' : 'rant'; l.pendT = 2.5; l.emoCd = 5; }
     }
     ahead[key] = now;
     var fr = now ? a : b, bh = now ? b : a;
@@ -2131,12 +2176,32 @@ function star(x, y, r, col){
   for (var i=0;i<10;i++){ var a = i*Math.PI/5 - Math.PI/2, q = i % 2 ? r*0.45 : r; if (i) ctx.lineTo(x + Math.cos(a)*q, y + Math.sin(a)*q); else ctx.moveTo(x + Math.cos(a)*q, y + Math.sin(a)*q); }
   ctx.closePath(); ctx.fill();
 }
-function drawFace(d, face, look){
+var tintC = {};
+function tint(hex, k){                              /* k > 0 deschide spre alb, k < 0 inchide spre negru-albastrui */
+  var key = hex + k; if (tintC[key]) return tintC[key];
+  var n = parseInt(hex.slice(1), 16), c = [(n >> 16) & 255, (n >> 8) & 255, n & 255], t = k > 0 ? [255, 255, 255] : [20, 26, 51], a = Math.abs(k);
+  return (tintC[key] = 'rgb(' + c.map(function(v, i){ return Math.round(v + (t[i] - v)*a); }).join(',') + ')');
+}
+function drawFace(d, face, look, r){
+  var pop = r && r.pop > 0 ? Math.min(1, (0.7 - r.pop)/0.09) : 0;
   var ox = look*0.2, es = look ? 0.1 : 0.14, ey = -1.62, dark = d.kind === 'badger' ? '#eef3fb' : '#141a33', i,
       mx = ox + look*0.08, my = -1.4;
   ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.ellipse(mx, -1.45, 0.15, 0.11, 0, 0, 7); ctx.fill();
   ctx.fillStyle = '#141a33'; ctx.beginPath(); ctx.arc(ox + look*0.13, -1.5, 0.05, 0, 7); ctx.fill();
   ctx.lineCap = 'round';
+  if (pop){                                         /* la impact: ochii sar din orbite, pe tije, si gura se casca */
+    for (i=-1;i<=1;i+=2){
+      var bx = ox + i*es, tx = bx + look*0.36*pop + i*0.13*pop, ty = ey - 0.12*pop + Math.sin(r.pop*38 + i)*0.025;
+      ctx.strokeStyle = '#141a33'; ctx.lineWidth = 0.13; ctx.beginPath(); ctx.moveTo(bx, ey); ctx.lineTo(tx, ty); ctx.stroke();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 0.08; ctx.beginPath(); ctx.moveTo(bx, ey); ctx.lineTo(tx, ty); ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.strokeStyle = '#141a33'; ctx.lineWidth = 0.03; ctx.beginPath(); ctx.arc(tx, ty, 0.16, 0, 7); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = '#e23b4e'; ctx.lineWidth = 0.012; ctx.beginPath(); ctx.moveTo(tx - 0.14, ty); ctx.lineTo(tx - 0.07, ty - 0.03); ctx.moveTo(tx + 0.02, ty + 0.14); ctx.lineTo(tx + 0.04, ty + 0.07); ctx.stroke();
+      ctx.fillStyle = '#141a33'; ctx.beginPath(); ctx.arc(tx + look*0.05, ty, 0.04, 0, 7); ctx.fill();
+    }
+    ctx.fillStyle = '#7a1f2b'; ctx.beginPath(); ctx.ellipse(mx, my + 0.07, 0.11, 0.16, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#ff6f91'; ctx.beginPath(); ctx.ellipse(mx, my + 0.16, 0.07, 0.05, 0, 0, 7); ctx.fill();
+    return;
+  }
   for (i=-1;i<=1;i+=2){
     var ex = ox + i*es;
     if (face === 'wow'){
@@ -2158,7 +2223,14 @@ function drawFace(d, face, look){
   if (face === 'happy'){ ctx.fillStyle = '#7a1f2b'; ctx.beginPath(); ctx.ellipse(mx, my, 0.1, 0.09, 0, 0, Math.PI); ctx.fill(); }
   else if (face === 'tongue'){
     ctx.fillStyle = '#7a1f2b'; ctx.beginPath(); ctx.ellipse(mx, my, 0.09, 0.05, 0, 0, Math.PI); ctx.fill();
-    ctx.fillStyle = '#ff6f91'; ctx.beginPath(); ctx.ellipse(mx + 0.02, my + 0.08, 0.055, 0.11, 0.15, 0, 7); ctx.fill();
+    var TL = 0.62, tdir = look || 0.35, ph = clock*30, u, j;                     /* limba lunga, care flutura in vant */
+    for (var pass=0;pass<2;pass++){
+      ctx.strokeStyle = pass ? '#d94f74' : '#ff6f91'; ctx.lineWidth = pass ? 0.02 : 0.12; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(mx, my + 0.03);
+      for (j=1;j<=7;j++){ u = j/7; ctx.lineTo(mx + tdir*TL*0.85*u, my + 0.04 + TL*0.5*u + Math.sin(ph - u*5)*0.08*u); }
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#bfe0f5';                                                     /* stropi */
+    for (j=0;j<3;j++){ u = ((clock*2.2 + j*0.33) % 1); ctx.beginPath(); ctx.arc(mx + tdir*(0.3 + u*0.5), my + 0.2 + u*u*0.5 - j*0.06, 0.028*(1 - u), 0, 7); ctx.fill(); }
   }
   else if (face === 'wow' || face === 'dizzy'){ ctx.fillStyle = '#7a1f2b'; ctx.beginPath(); ctx.ellipse(mx, my + 0.02, 0.05, 0.065, 0, 0, 7); ctx.fill(); }
   else if (face === 'angry'){
@@ -2548,8 +2620,8 @@ var SPR = {
   cat: function(o){
     var sit = o.st === 'wait', g, i;
     shadow(sit ? 0 : 0.6 * (1 - Math.min(0.6, o.y*0.25))); critFlip(o);
-    ctx.translate(0, -o.y*(sit ? 1/1.6 : 1));
-    if (sit) ctx.scale(1.6, 1.6);                           /* in copac e desenata mai mare, ca s-o vezi din timp */
+    ctx.translate(0, -o.y);
+    if (sit) ctx.scale(2, 2);                           /* in copac e desenata mai mare, ca s-o vezi din timp */
     var sw = !sit && o.y === 0 ? Math.sin(clock*16 + o.id)*0.14 : 0;
     function spots(x0, y0, n){ ctx.fillStyle = 'rgba(70,45,25,.7)'; for (var q=0;q<n;q++){ ctx.beginPath(); ctx.ellipse(x0 + (q%4)*0.17 - 0.3, y0 + ((q*7)%3)*0.08, 0.035, 0.028, 0.4, 0, 7); ctx.fill(); } }
     g = ctx.createLinearGradient(0, -0.75, 0, -0.1); g.addColorStop(0, '#c9a06a'); g.addColorStop(1, '#8a6a42');
@@ -2655,13 +2727,13 @@ var SPR = {
     critEye(o, 0.4, -0.16, 0.026);
   },
   cattree: function(o){
-    shadow(0.9);
+    shadow(1.0);
     ctx.strokeStyle = '#4a3122'; ctx.lineCap = 'round';
-    ctx.lineWidth = 0.42; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0.1, -3.6); ctx.stroke();
-    ctx.lineWidth = 0.26; ctx.beginPath(); ctx.moveTo(0.05, -2.2); ctx.lineTo(-o.side*2.3, -2.5); ctx.stroke();        /* craca pe care sta pisica, spre partie */
-    ctx.lineWidth = 0.16; ctx.beginPath(); ctx.moveTo(0.1, -3.0); ctx.lineTo(o.side*1.2, -4.0); ctx.moveTo(0.1, -3.5); ctx.lineTo(-o.side*0.8, -4.6);
-    ctx.moveTo(0.1, -3.6); ctx.lineTo(o.side*0.3, -4.9); ctx.moveTo(-o.side*1.2, -2.36); ctx.lineTo(-o.side*1.7, -3.3); ctx.stroke();
-    ctx.fillStyle = '#eef3fb'; ctx.beginPath(); ctx.ellipse(-o.side*1.3, -2.56, 0.9, 0.1, -o.side*0.12, 0, 7); ctx.fill();
+    ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0.1, -4.4); ctx.stroke();
+    ctx.lineWidth = 0.3; ctx.beginPath(); ctx.moveTo(0.05, -2.2); ctx.lineTo(-o.side*2.9, -2.5); ctx.stroke();        /* craca pe care sta pisica, peste marginea partiei */
+    ctx.lineWidth = 0.18; ctx.beginPath(); ctx.moveTo(0.1, -3.2); ctx.lineTo(o.side*1.4, -4.4); ctx.moveTo(0.1, -4.0); ctx.lineTo(-o.side*1.0, -5.3);
+    ctx.moveTo(0.1, -4.4); ctx.lineTo(o.side*0.4, -5.8); ctx.moveTo(-o.side*0.9, -2.3); ctx.lineTo(-o.side*1.3, -3.4); ctx.stroke();
+    ctx.fillStyle = '#eef3fb'; ctx.beginPath(); ctx.ellipse(-o.side*1.5, -2.6, 1.2, 0.1, -o.side*0.1, 0, 7); ctx.fill();
   },
   twig: function(){
     shadow(0.6);
@@ -2766,29 +2838,50 @@ function drawRacer(r, front){
     }
   }
   if (r.boost > 0){ tri(-0.4,-0.2, -0.1,-0.2, -0.25, 0.5+Math.random()*0.3, '#ffd08a'); tri(0.1,-0.2, 0.4,-0.2, 0.25, 0.5+Math.random()*0.3, '#ffd08a'); }
+  var furL = tint(d.fur, 0.3), furD = tint(d.fur, -0.32), ol = 'rgba(20,26,51,.45)', sg;
+  function shade(x, y, rr){ sg = ctx.createRadialGradient(x - rr*0.35, y - rr*0.45, rr*0.1, x, y, rr*1.2); sg.addColorStop(0, furL); sg.addColorStop(0.55, d.fur); sg.addColorStop(1, furD); return sg; }
+  ctx.lineWidth = 0.035; ctx.strokeStyle = ol;
   if (d.kind === 'fox'){
     var tw = front ? 0 : Math.sin(r.z*0.7)*0.14;
-    ctx.fillStyle = d.fur; ctx.beginPath(); ctx.ellipse(0.62, -0.62, 0.42, 0.2, -0.7 + tw, 0, 7); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.ellipse(0.82 + tw*0.3, -0.86 - tw*0.5, 0.16, 0.13, -0.7 + tw, 0, 7); ctx.fill();
+    ctx.fillStyle = shade(0.62, -0.62, 0.42); ctx.beginPath(); ctx.ellipse(0.62, -0.62, 0.42, 0.2, -0.7 + tw, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#c9d5f0'; ctx.beginPath(); ctx.ellipse(0.84 + tw*0.3, -0.84 - tw*0.5, 0.16, 0.13, -0.7 + tw, 0, 7); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.ellipse(0.82 + tw*0.3, -0.87 - tw*0.5, 0.14, 0.11, -0.7 + tw, 0, 7); ctx.fill();
+  } else if (d.kind === 'wolf'){                 /* coada stufoasa, lasata in jos */
+    var tw2 = front ? 0 : Math.sin(r.z*0.6)*0.1;
+    ctx.fillStyle = shade(0.56, -0.5, 0.36); ctx.beginPath(); ctx.ellipse(0.56, -0.5, 0.36, 0.15, -0.35 + tw2, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = furD; ctx.beginPath(); ctx.ellipse(0.82, -0.6 - tw2*0.4, 0.1, 0.08, -0.35 + tw2, 0, 7); ctx.fill();
   }
-  ctx.fillStyle = d.fur; ctx.beginPath(); ctx.ellipse(0, -0.82, 0.44, 0.52, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = shade(0, -0.82, 0.52); ctx.beginPath(); ctx.ellipse(0, -0.82, 0.44, 0.52, 0, 0, 7); ctx.fill(); ctx.stroke();
+  if (!front){                                   /* spatele: dunga mai inchisa pe sira spinarii, smocuri de blana */
+    ctx.fillStyle = 'rgba(20,26,51,.14)'; ctx.beginPath(); ctx.ellipse(0, -0.86, 0.1, 0.36, 0, 0, 7); ctx.fill();
+    ctx.strokeStyle = 'rgba(20,26,51,.28)'; ctx.lineWidth = 0.03; ctx.lineCap = 'round'; ctx.beginPath();
+    ctx.moveTo(-0.26, -0.7); ctx.lineTo(-0.3, -0.6); ctx.moveTo(0.26, -0.7); ctx.lineTo(0.3, -0.6); ctx.moveTo(-0.2, -0.5); ctx.lineTo(-0.23, -0.41); ctx.moveTo(0.2, -0.5); ctx.lineTo(0.23, -0.41); ctx.stroke();
+    ctx.strokeStyle = ol; ctx.lineWidth = 0.035;
+  } else { ctx.fillStyle = d.kind === 'badger' ? '#cfd5ea' : tint(d.fur, 0.55); ctx.beginPath(); ctx.ellipse(0, -0.74, 0.24, 0.34, 0, 0, 7); ctx.fill(); }   /* burta, din fata */
   ctx.fillStyle = d.scarf; ctx.fillRect(-0.34, -1.3, 0.68, 0.16);
+  ctx.fillStyle = tint(d.scarf, -0.3); ctx.fillRect(-0.34, -1.19, 0.68, 0.05);
   tri(0.2, -1.26, 0.2, -1.14, 0.75 + (r.boost > 0 ? 0.55 : 0) + r.v*0.011 + Math.sin(r.z*0.9)*0.08, -1.05 - r.v*0.004, d.scarf);
-  ctx.fillStyle = d.fur; ctx.beginPath(); ctx.arc(0, -1.55, 0.33, 0, 7); ctx.fill();
+  ctx.fillStyle = shade(0, -1.55, 0.33); ctx.beginPath(); ctx.arc(0, -1.55, 0.33, 0, 7); ctx.fill(); ctx.stroke();
   if (d.kind === 'fox' || d.kind === 'wolf'){
-    tri(-0.31,-1.68, -0.08,-1.82, -0.26,-2.12, d.fur); tri(0.31,-1.68, 0.08,-1.82, 0.26,-2.12, d.fur);
+    tri(-0.31,-1.68, -0.08,-1.82, -0.26,-2.12, d.fur); tri(0.31,-1.68, 0.08,-1.82, 0.26,-2.12, furD);
+    if (front){ tri(-0.26,-1.76, -0.14,-1.84, -0.24,-2.0, '#f3c9b6'); tri(0.26,-1.76, 0.14,-1.84, 0.24,-2.0, '#f3c9b6'); }
     if (d.kind === 'fox'){ tri(-0.26,-1.98, -0.2,-1.9, -0.26,-2.12, '#141a33'); tri(0.26,-1.98, 0.2,-1.9, 0.26,-2.12, '#141a33'); }
+    else if (!front){ tri(-0.3,-1.36, 0,-1.2, 0.3,-1.36, furL); }                                  /* gulerul de blana al lupului */
   } else if (d.kind === 'hare'){
     var ek = front ? 0 : clamp((r.v - 10)/35, 0, 1), ef = ek*Math.sin(r.z*1.3)*0.1, ea = 0.12 + 0.5*ek;       /* urechile se culca pe spate si flutura la viteza */
-    ctx.beginPath(); ctx.ellipse(-0.14 - ea*0.3, -2.12 + ek*0.12, 0.09, 0.36, -ea + ef, 0, 7); ctx.ellipse(0.14 + ea*0.3, -2.12 + ek*0.12, 0.09, 0.36, ea + ef, 0, 7); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0, -0.45, 0.16, 0, 7); ctx.fill();
+    ctx.fillStyle = d.fur; ctx.beginPath(); ctx.ellipse(-0.14 - ea*0.3, -2.12 + ek*0.12, 0.09, 0.36, -ea + ef, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = furD; ctx.beginPath(); ctx.ellipse(0.14 + ea*0.3, -2.12 + ek*0.12, 0.09, 0.36, ea + ef, 0, 7); ctx.fill(); ctx.stroke();
+    if (front){ ctx.fillStyle = '#f3c9b6'; ctx.beginPath(); ctx.ellipse(-0.14, -2.12, 0.04, 0.26, -0.12, 0, 7); ctx.ellipse(0.14, -2.12, 0.04, 0.26, 0.12, 0, 7); ctx.fill(); }
+    if (!front){ ctx.fillStyle = '#c9d5f0'; ctx.beginPath(); ctx.arc(0.02, -0.43, 0.16, 0, 7); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0, -0.46, 0.15, 0, 7); ctx.fill(); }      /* coada iepurelui se vede doar din spate */
   } else {
-    ctx.beginPath(); ctx.arc(-0.25, -1.8, 0.11, 0, 7); ctx.arc(0.25, -1.8, 0.11, 0, 7); ctx.fill();
+    ctx.fillStyle = furD; ctx.beginPath(); ctx.arc(-0.25, -1.8, 0.11, 0, 7); ctx.arc(0.25, -1.8, 0.11, 0, 7); ctx.fill();
     ctx.fillStyle = '#eef3fb'; ctx.fillRect(-0.07, -1.88, 0.14, 0.5);
+    if (!front){ ctx.fillStyle = '#eef3fb'; ctx.fillRect(-0.05, -1.3, 0.1, 0.5); }                 /* dunga alba a bursucului, si pe spate */
   }
-  if (front) drawFace(d, r.face || '', r.look || 0);
+  if (front) drawFace(d, r.face || '', r.look || 0, r);
   else {
-    if (r.look) drawFace(d, r.face || '', r.look);
+    if (r.look) drawFace(d, r.face || '', r.look, r);
     if (r.dizzy > 0 && !pl) for (var si=0;si<3;si++){
       var sa = r.dizzy*7 + si*2.094; star(Math.cos(sa)*0.5, -2.25 + Math.sin(sa)*0.12, 0.11, '#ffd23a');
     }
@@ -2815,7 +2908,7 @@ function render(){
   for (i=0;i<critters.length;i++){
     o = critters[i]; if (o.z <= camZ+0.8 || o.z >= camZ+DRAW) continue;
     list.push(o);
-    if (o.kind === 'cat') list.push({kind:'cattree', x:center(o.z) + o.side*(HW + 2.6), z:o.z + 0.3, side:o.side});   /* copacul desfrunzit din care sare pisica */
+    if (o.kind === 'cat') list.push({kind:'cattree', x:center(o.z) + o.side*(HW + 1.0), z:o.z + 0.3, side:o.side});   /* copacul desfrunzit din care sare pisica */
   }
   for (i=0;i<racers.length;i++){ o = racers[i]; if (o.z > camZ+0.8 && o.z < camZ+DRAW) list.push(o); }
   for (i=0;i<racers.length;i++){ o = racers[i]; if (o.fall && o.fall.off && o.fall.sz > camZ+0.8) list.push({kind:'sled', x:o.fall.sx, z:o.fall.sz}); }
@@ -2925,7 +3018,7 @@ function frame(t){
   if (state === 'done') cerTick(dt);
   requestAnimationFrame(frame);
 }
-window.__game = {get obs(){ return obstacles; }, get crit(){ return critters; }, get ices(){ return ices; }, get wind(){ return wind ? {on:wind.on, air:wind.air.g.gain.value, run:wind.run.g.gain.value, roar:wind.roar.g.gain.value} : null; }, emote:function(i,t){ emote(racers[i],t); }, get cer(){ return cer; }, cx:function(z){ return center(z); }, setTrack:function(a,b){ setTrack(a,b,false); }, get branches(){ return branches.map(function(b){ return [Math.round(b.z), +((b.x0+b.x1)/2).toFixed(1)]; }); }, get track(){ return {map:mapIdx, laps:laps, L:L, LAP:LAP, obs:obstacles.length, traps:traps.map(function(t){ return [t.kind, Math.round(t.z), +t.x.toFixed(1)]; }), hills:MAP.hills}; },get racers(){ return racers; }, get mp(){ return {mode:mode, phase:mpPhase, net:netState, peers:mpPeers().length, joined:joined, locked:locked, host:amHost()}; },get state(){ return state; }, get player(){ return player; }, toLaunch:toLaunch, push:push, knock:function(i,d){ knockOff(racers[i], d||1); }, jump:function(){ jump(player); }};
+window.__game = {get obs(){ return obstacles; }, get razz(){ return razzBuf ? razzBuf.duration : 0; }, get crit(){ return critters; }, get ices(){ return ices; }, get wind(){ return wind ? {on:wind.on, air:wind.air.g.gain.value, run:wind.run.g.gain.value, roar:wind.roar.g.gain.value} : null; }, emote:function(i,t){ emote(racers[i],t); }, get cer(){ return cer; }, cx:function(z){ return center(z); }, setTrack:function(a,b){ setTrack(a,b,false); }, get branches(){ return branches.map(function(b){ return [Math.round(b.z), +((b.x0+b.x1)/2).toFixed(1)]; }); }, get track(){ return {map:mapIdx, laps:laps, L:L, LAP:LAP, obs:obstacles.length, traps:traps.map(function(t){ return [t.kind, Math.round(t.z), +t.x.toFixed(1)]; }), hills:MAP.hills}; },get racers(){ return racers; }, get mp(){ return {mode:mode, phase:mpPhase, net:netState, peers:mpPeers().length, joined:joined, locked:locked, host:amHost()}; },get state(){ return state; }, get player(){ return player; }, toLaunch:toLaunch, push:push, knock:function(i,d){ knockOff(racers[i], d||1); }, jump:function(){ jump(player); }};
 resetRace(); resize(); drawPortraits();
 requestAnimationFrame(frame);
 })();
