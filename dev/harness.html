@@ -1,0 +1,290 @@
+<!DOCTYPE html><html><body><script>
+function clamp(v,a,b){ return v<a?a:(v>b?b:v); }
+/* ---------- sunet: voci sintetizate, fara inregistrari ---------- */
+var AC = null, soundOn = true;
+try { if (localStorage.getItem('derdelus.sound') === '0') soundOn = false; } catch(e){}
+var VOICE = {fox:320, hare:500, wolf:185, badger:120};
+function audio(){
+  if (!soundOn) return null;
+  if (!AC){
+    var C = window.AudioContext || window.webkitAudioContext; if (!C) return null;
+    try { AC = new C(); } catch(e){ return null; }
+  }
+  if (AC.state === 'suspended'){ try { AC.resume(); } catch(e){} }
+  return AC;
+}
+/* voce: sursa "glotala" (dinte de fierastrau) trecuta prin trei formanti de vocala, ca la vorbire */
+var VOW = {a:[800,1250,2600], e:[500,1800,2500], i:[300,2300,3000], o:[480,850,2500], u:[330,750,2300], x:[550,1400,2500]};
+var TRACT = {fox:1.12, hare:1.3, wolf:0.92, badger:0.8};
+var master = null, noiseBuf = null, raspCurve = null, ouchStyle = 1;
+function out(ac){
+  if (!master){
+    var cmp = ac.createDynamicsCompressor(); master = ac.createGain(); master.gain.value = 0.9;
+    master.connect(cmp); cmp.connect(ac.destination);
+    noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+    var nd = noiseBuf.getChannelData(0); for (var i=0;i<nd.length;i++) nd[i] = Math.random()*2 - 1;
+    raspCurve = new Float32Array(256); for (i=0;i<256;i++){ var x = i/127.5 - 1; raspCurve[i] = Math.tanh(x*6); }
+  }
+  return master;
+}
+/* o = {d:durata, p:[[fractie,frecventa]...], v:'au' (vocala de inceput si de sfarsit), vol, trem:Hz, rasp, vib:Hz, tract} */
+function vox(ac, t, o){
+  var dst = out(ac), osc = ac.createOscillator(), env = ac.createGain(), k = o.tract || 1, i, src = osc;
+  osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(o.p[0][1], t);
+  for (i=1;i<o.p.length;i++) osc.frequency.exponentialRampToValueAtTime(Math.max(40, o.p[i][1]), t + o.d*o.p[i][0]);
+  if (o.vib){
+    var lf = ac.createOscillator(), lg = ac.createGain(); lf.frequency.value = o.vib; lg.gain.value = o.p[0][1]*0.05;
+    lf.connect(lg); lg.connect(osc.frequency); lf.start(t); lf.stop(t + o.d + 0.05);
+  }
+  if (o.rasp){ var ws = ac.createWaveShaper(); ws.curve = raspCurve; osc.connect(ws); src = ws; }
+  var vs = o.v.length > 1 ? o.v : o.v + o.v, gains = [1, 0.7, 0.35], j;      /* 'iui' = vocala aluneca prin i, u, i */
+  for (i=0;i<3;i++){
+    var bp = ac.createBiquadFilter(), g = ac.createGain();
+    bp.type = 'bandpass'; bp.Q.value = 5 + i*2;
+    bp.frequency.setValueAtTime(VOW[vs.charAt(0)][i]*k, t);
+    for (j=1;j<vs.length;j++) bp.frequency.linearRampToValueAtTime(VOW[vs.charAt(j)][i]*k, t + o.d*j/(vs.length-1));
+    g.gain.value = gains[i]; src.connect(bp); bp.connect(g); g.connect(env);
+  }
+  var vol = o.vol || 0.6;
+  env.gain.setValueAtTime(0.0001, t); env.gain.exponentialRampToValueAtTime(vol, t + (o.att || Math.min(0.02, o.d*0.2)));
+  env.gain.setValueAtTime(vol, t + o.d*0.7); env.gain.exponentialRampToValueAtTime(0.0001, t + o.d);
+  var last = env;
+  if (o.trem){                                   /* "rrr": volumul bate de 25-30 de ori pe secunda */
+    var tg = ac.createGain(), tl = ac.createOscillator(), tm = ac.createGain();
+    tg.gain.value = 0.55; tl.type = 'square'; tl.frequency.value = o.trem; tm.gain.value = 0.45;
+    tl.connect(tm); tm.connect(tg.gain); env.connect(tg); last = tg; tl.start(t); tl.stop(t + o.d + 0.05);
+  }
+  if (o.roll){                                   /* "r" in mijlocul sunetului: doua batai scurte, fara sa se opreasca vocea */
+    var rg = ac.createGain(), rt = t + o.d*o.roll; rg.gain.setValueAtTime(1, t);
+    for (i=0;i<2;i++){
+      rg.gain.setValueAtTime(1, rt + i*0.036); rg.gain.linearRampToValueAtTime(0.3, rt + i*0.036 + 0.012);
+      rg.gain.linearRampToValueAtTime(1, rt + i*0.036 + 0.03);
+    }
+    last.connect(rg); last = rg;
+  }
+  last.connect(dst); osc.start(t); osc.stop(t + o.d + 0.05);
+}
+function puff(ac, t, d, freq, vol){             /* suflu: zgomot filtrat, pentru icnet */
+  var n = ac.createBufferSource(), bp = ac.createBiquadFilter(), g = ac.createGain();
+  n.buffer = noiseBuf || (out(ac), noiseBuf); bp.type = 'bandpass'; bp.frequency.value = freq; bp.Q.value = 1.2;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + d*0.3); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+  n.connect(bp); bp.connect(g); g.connect(out(ac)); n.start(t); n.stop(t + d + 0.02);
+}
+function gibber(ac, t, f, k, n, vol, speed){    /* bombaneala: silabe scurte, cu vocale amestecate, ton care coboara */
+  var vs = 'aeioux', i;
+  for (i=0;i<n;i++){
+    var d = (0.085 + Math.random()*0.05)/speed, acc = (i % 3 === 0 ? 1.35 : 1.05) - 0.03*i, lastOne = i === n-1;
+    if (lastOne) d *= 2.2;
+    vox(ac, t, {d:d, p:[[0, f*acc*1.1], [0.35, f*acc*1.25], [1, f*acc*(lastOne ? 0.6 : 0.9)]],
+      v:vs.charAt(Math.floor(Math.random()*6)) + vs.charAt(Math.floor(Math.random()*6)), vol:vol*(lastOne ? 1.1 : 0.85), rasp:true, tract:k});
+    t += d + 0.035/speed;
+  }
+  return t;
+}
+function sayOuch(kind, vol, style){
+  var ac = audio(); if (!ac) return;
+  out(ac);
+  var f = VOICE[kind] || 300, k = TRACT[kind] || 1, t = ac.currentTime + 0.02, st = style || ouchStyle;
+  if (st === 1){          /* "AU!" + maraiala "grrr" + bombaneala */
+    vox(ac, t, {d:0.3, p:[[0, f*1.5], [0.18, f*2.7], [1, f*1.3]], v:'au', vol:0.9*vol, tract:k});
+    vox(ac, t + 0.36, {d:0.42, p:[[0, f*0.8], [1, f*0.6]], v:'xx', vol:0.7*vol, trem:28, rasp:true, tract:k});
+    gibber(ac, t + 0.84, f*0.9, k, 4, 0.6*vol, 1);
+  } else if (st === 2){   /* icnet + vaiet lung care coboara + "hmpf" */
+    puff(ac, t, 0.11, 2500*k, 0.5*vol);
+    vox(ac, t + 0.02, {d:0.1, p:[[0, f*2.4], [1, f*3.2]], v:'ii', vol:0.7*vol, tract:k});
+    vox(ac, t + 0.17, {d:0.62, p:[[0, f*2.3], [0.25, f*2.1], [1, f*0.95]], v:'ao', vol:0.85*vol, vib:7, tract:k});
+    puff(ac, t + 0.9, 0.14, 900*k, 0.45*vol);
+    vox(ac, t + 0.9, {d:0.16, p:[[0, f*0.9], [1, f*0.6]], v:'xx', vol:0.6*vol, rasp:true, tract:k});
+  } else {                /* "OAU!" + cearta rapida, tot mai nervoasa */
+    vox(ac, t, {d:0.26, p:[[0, f*1.3], [0.3, f*2.4], [1, f*1.6]], v:'oa', vol:0.9*vol, tract:k});
+    gibber(ac, t + 0.3, f*1.25, k, 8, 0.7*vol, 1.35);
+  }
+}
+/* ---------- restul vocilor: ras, bombaneala (cand e depasit), rastit ---------- */
+/* ras pe silabe clare "ha" / "hi": un "h" soptit prin aceeasi vocala, apoi vocala cantata, apoi pauza */
+var LAUGH = {fox:{v:'i', f:350, rate:6.2, n:6, g:1.7}, hare:{v:'i', f:470, rate:7.6, n:7, g:1.9}, wolf:{v:'a', f:205, rate:5.0, n:5, g:1}, badger:{v:'a', f:135, rate:4.0, n:4, g:1.1}};
+/* "h" romanesc: suflu moale din gat, fara atac brusc si fara suierat (altfel se aude "ch") */
+function whisper(ac, t, d, v, k, vol){
+  var n = ac.createBufferSource(), lp = ac.createBiquadFilter(), env = ac.createGain(), F = VOW[v], i,
+      fr = [F[0]*k, Math.min(F[1], 1300)*k], gains = [1, 0.45];
+  n.buffer = noiseBuf; lp.type = 'lowpass'; lp.frequency.value = 1500*k; lp.Q.value = 0.5; n.connect(lp);
+  for (i=0;i<2;i++){
+    var bp = ac.createBiquadFilter(), g = ac.createGain();
+    bp.type = 'bandpass'; bp.Q.value = 1.4; bp.frequency.value = fr[i]; g.gain.value = gains[i];
+    lp.connect(bp); bp.connect(g); g.connect(env);
+  }
+  env.gain.setValueAtTime(0, t); env.gain.linearRampToValueAtTime(vol, t + d);     /* creste lin, fara pocnet */
+  env.gain.linearRampToValueAtTime(0, t + d + 0.06);                               /* se stinge sub vocala */
+  env.connect(out(ac)); n.start(t, Math.random()*0.5); n.stop(t + d + 0.08);
+}
+function sayLaugh(kind, vol){
+  var ac = audio(); if (!ac) return;
+  out(ac);
+  var k = TRACT[kind] || 1, L = LAUGH[kind] || LAUGH.wolf, t = ac.currentTime + 0.02, i, step = 1/L.rate, hd = step*0.42, vd = step*0.6;
+  for (i=0;i<L.n;i++){
+    var top = L.f*(i === 0 ? 1.18 : i === 1 ? 1.3 : 1.22 - 0.07*i), w = (i < 2 ? 1 : 1 - 0.1*(i-1))*vol*L.g;
+    whisper(ac, t, hd, L.v, k, 0.3*w);
+    /* vocala porneste moale, peste suflu, si se stinge in "h"-ul urmator: nu exista pauza de liniste intre silabe */
+    vox(ac, t + hd - 0.02, {d:vd, att:0.04, p:[[0, top], [1, top*0.86]], v:L.v + L.v, vol:0.8*w, tract:k});
+    t += step;
+  }
+}
+function sayGrumble(kind, vol){
+  var ac = audio(); if (!ac) return;
+  out(ac);
+  var f = VOICE[kind] || 300, k = TRACT[kind] || 1, t = ac.currentTime + 0.02;
+  vox(ac, t, {d:0.3, p:[[0, f*0.85], [1, f*0.62]], v:'xx', vol:0.6*vol, trem:26, rasp:true, tract:k});   /* "mrrr" */
+  t = gibber(ac, t + 0.34, f*0.78, k, 10 + Math.floor(Math.random()*3), 0.5*vol, 1.45);
+  puff(ac, t + 0.04, 0.13, 900*k, 0.4*vol);                                                             /* "hmpf" */
+  vox(ac, t + 0.04, {d:0.14, p:[[0, f*0.8], [1, f*0.55]], v:'xx', vol:0.5*vol, rasp:true, tract:k});
+}
+function sayShout(kind, vol){
+  var ac = audio(); if (!ac) return;
+  out(ac);
+  var f = VOICE[kind] || 300, k = TRACT[kind] || 1, t = ac.currentTime + 0.02;
+  vox(ac, t, {d:0.24, p:[[0, f*1.6], [0.5, f*2.3], [1, f*2.0]], v:'ei', vol:0.95*vol, rasp:true, tract:k});  /* "HEI!" */
+  gibber(ac, t + 0.3, f*1.55, k, 5, 0.85*vol, 1.15);
+}
+
+/* ---------- lovitura, saritura, viteza pe gheata, urale ---------- */
+function thud(ac, t, vol){                        /* bufnitura: ton jos care cade + zgomot infundat */
+  var o = ac.createOscillator(), g = ac.createGain(), n = ac.createBufferSource(), lp = ac.createBiquadFilter(), ng = ac.createGain();
+  o.type = 'sine'; o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.16);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
+  o.connect(g); g.connect(out(ac)); o.start(t); o.stop(t + 0.26);
+  n.buffer = noiseBuf; lp.type = 'lowpass'; lp.frequency.value = 500;
+  ng.gain.setValueAtTime(vol*0.9, t); ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+  n.connect(lp); lp.connect(ng); ng.connect(out(ac)); n.start(t); n.stop(t + 0.1);
+}
+function sayHit(kind, vol){                       /* buf! + "auci!" */
+  var ac = audio(); if (!ac) return;
+  out(ac);
+  var f = VOICE[kind] || 300, k = TRACT[kind] || 1, t = ac.currentTime + 0.02;
+  thud(ac, t, 0.9*vol);
+  vox(ac, t + 0.1, {d:0.3, p:[[0, f*1.5], [0.25, f*2.3], [1, f*1.15]], v:'aau', vol:0.9*vol, tract:k});
+  puff(ac, t + 0.43, 0.1, 3400*k, 0.3*vol);                                   /* "ci" */
+  vox(ac, t + 0.47, {d:0.09, p:[[0, f*1.3], [1, f*1.1]], v:'i', vol:0.35*vol, tract:k});
+}
+function sayJump(kind, vol){                      /* "iu-piii!" */
+  var ac = audio(); if (!ac) return;
+  out(ac);
+  if (kind === 'hare') vol *= 1.7;
+  var f = VOICE[kind] || 300, k = TRACT[kind] || 1, t = ac.currentTime + 0.02;
+  /* accent pe prima silaba: "IU" tare, sus si mai lung; "piii" mai jos, mai incet, se stinge */
+  vox(ac, t, {d:0.3, p:[[0, f*1.9], [0.25, f*2.6], [1, f*2.1]], v:'iuu', vol:1.0*vol, tract:k});
+  puff(ac, t + 0.33, 0.03, 1200*k, 0.25*vol);                                 /* "p" */
+  vox(ac, t + 0.345, {d:0.36, att:0.012, p:[[0, f*1.7], [1, f*1.35]], v:'i', vol:0.5*vol, vib:8, tract:k});
+}
+function sayWoo(kind, vol){                       /* "ooooo!" lung si clatinat, de ameteala la viteza */
+  var ac = audio(); if (!ac) return;
+  out(ac);
+  if (kind === 'hare') vol *= 1.7;
+  var f = VOICE[kind] || 300, k = TRACT[kind] || 1, t = ac.currentTime + 0.02;
+  vox(ac, t, {d:1.15, att:0.08, p:[[0, f*1.3], [0.18, f*1.75], [0.36, f*1.5], [0.54, f*1.85], [0.72, f*1.55], [0.88, f*1.8], [1, f*1.35]],
+    v:'ouo', vol:0.8*vol, vib:6.5, tract:k});
+}
+function sayCheer(kind, vol){                    /* "UUU-raaa!" dintr-o suflare: accent pe U, fara pauza */
+  var ac = audio(); if (!ac) return;
+  out(ac);
+  var f = VOICE[kind] || 300, k = TRACT[kind] || 1, t = ac.currentTime + 0.02;
+  if (kind === 'hare') vol *= 1.1;
+  vox(ac, t, {d:1.15, att:0.03, p:[[0, f*1.6], [0.12, f*2.4], [0.4, f*2.3], [0.5, f*1.7], [1, f*1.35]],
+    v:'uuuuxaaaaa', vol:1.0*vol, vib:6, roll:0.42, tract:k});
+}
+['pointerdown','keydown'].forEach(function(n){ window.addEventListener(n, function(){ audio(); }, {passive:true}); });
+
+/* ---------- harti ---------- */
+/* ---------- temperament: fiecare personaj vorbeste in felul lui (silabe fara cuvinte) ---------- */
+/* rate = silabe pe secunda; vow = vocalele preferate; swing = cat de mult ii urca si coboara tonul */
+var TEMPER = {
+  fox:    {rate:7.6,  vow:'ieaei', swing:0.34, rasp:false, cons:2600, n:[6, 9, 4]},     /* iute, cantat, obraznic */
+  hare:   {rate:11.5, vow:'iieie', swing:0.22, rasp:false, cons:3400, n:[9, 14, 6]},    /* repezit, pitigaiat, se balbaie de nervi */
+  wolf:   {rate:4.4,  vow:'aouoa', swing:0.26, rasp:false, cons:1500, n:[4, 6, 3]},     /* taraganat, de sus, maraie cand se supara */
+  badger: {rate:5.2,  vow:'oxuxo', swing:0.12, rasp:true,  cons:1000, n:[4, 5, 3]}      /* morocanos, scurt, pufneste */
+};
+function syl(ac, t, d, f, a, b, c, v, vol, T, k, opt){
+  var o = {d:d, p:[[0, f*a], [0.4, f*b], [1, f*c]], v:v, vol:vol, rasp:T.rasp || (opt && opt.rasp), tract:k};
+  if (opt && opt.vib) o.vib = opt.vib;
+  if (opt && opt.trem) o.trem = opt.trem;
+  if (opt && opt.att) o.att = opt.att;
+  if (!(opt && opt.soft)) puff(ac, t - 0.022, 0.03, T.cons*k, vol*0.22);      /* consoana scurta inaintea vocalei */
+  vox(ac, t, o);
+}
+function pickV(T, i){ var a = T.vow.charAt(i % T.vow.length), b = T.vow.charAt((i + 1 + Math.floor(Math.random()*2)) % T.vow.length); return a + b; }
+function sayTaunt(kind, vol){                      /* tachinare la depasire: cantat, in bataie de joc */
+  var ac = audio(); if (!ac) return;
+  out(ac);
+  var T = TEMPER[kind] || TEMPER.wolf, f = VOICE[kind] || 300, k = TRACT[kind] || 1, t = ac.currentTime + 0.04, n = T.n[0], step = 1/T.rate, i;
+  for (i=0;i<n-1;i++){
+    var hi = i % 2 === 0, m = hi ? 1.25 + T.swing : 1.25 - T.swing*0.4;
+    if (kind === 'hare' && i % 3 === 2) m *= 1.25;
+    syl(ac, t, step*0.78, f, m, m*1.04, m*(hi ? 0.94 : 1.03), pickV(T, i), 0.6*vol, T, k);
+    t += step;
+  }
+  if (kind === 'wolf' || kind === 'badger')         /* incheie cobarand lung, plictisit de sus */
+    syl(ac, t, step*2.6, f, 1.35, 1.5, 0.72, kind === 'wolf' ? 'aou' : 'ox', 0.75*vol, T, k, {vib:5, att:0.05});
+  else                                              /* incheie urcand si ramanand sus, obraznic */
+    syl(ac, t, step*3.2, f, 1.3, 1.95, 1.75, kind === 'fox' ? 'eai' : 'iei', 0.75*vol, T, k, {vib:7.5});
+}
+function sayRant(kind, vol){                       /* cearta cand pateste ceva: tot mai tare, tot mai sus, tot mai repede */
+  var ac = audio(); if (!ac) return;
+  out(ac);
+  var T = TEMPER[kind] || TEMPER.wolf, f = VOICE[kind] || 300, k = TRACT[kind] || 1, t = ac.currentTime + 0.04, n = T.n[1], step = 1/(T.rate*1.2), i;
+  if (kind === 'wolf' || kind === 'badger'){        /* intai maraie */
+    vox(ac, t, {d:0.34, p:[[0, f*0.75], [1, f*0.95]], v:'xx', vol:0.65*vol, trem:kind === 'wolf' ? 30 : 22, rasp:true, tract:k});
+    t += 0.38;
+  }
+  for (i=0;i<n;i++){
+    var q = i/(n-1), m = 1.15 + 0.75*q, acc = i % (kind === 'hare' ? 4 : 3) === 0, d = step*(0.8 - 0.2*q);
+    if (kind === 'hare' && i > 0 && i % 4 === 0) t += 0.07;       /* isi trage sufletul intre rafale */
+    syl(ac, t, d, f, m*(acc ? 1.25 : 1.05), m*(acc ? 1.3 : 1.08), m*0.9, pickV(T, i), (0.55 + 0.4*q)*vol*(acc ? 1.1 : 0.9), T, k, {rasp:true});
+    t += step*(1 - 0.22*q);
+  }
+  if (kind === 'hare') syl(ac, t + 0.02, 0.34, f, 1.9, 2.7, 2.5, 'ii', 0.9*vol, T, k, {vib:11});                       /* tipat subtire */
+  else if (kind === 'fox'){ syl(ac, t + 0.02, 0.16, f, 2.0, 2.4, 1.8, 'ia', 0.95*vol, T, k, {rasp:true}); syl(ac, t + 0.22, 0.2, f, 2.1, 2.5, 1.5, 'ia', 0.95*vol, T, k, {rasp:true}); }   /* doua schelalaituri */
+  else if (kind === 'wolf') vox(ac, t + 0.03, {d:0.5, p:[[0, f*1.7], [0.25, f*2.1], [1, f*1.0]], v:'aou', vol:0.95*vol, rasp:true, trem:34, tract:k});   /* latrat lung */
+  else { vox(ac, t + 0.03, {d:0.2, p:[[0, f*1.9], [1, f*1.2]], v:'oa', vol:1.0*vol, rasp:true, tract:k}); puff(ac, t + 0.28, 0.2, 700*k, 0.55*vol); }  /* "HO!" + pufnit */
+}
+function sayComment(kind, vol){                    /* comentariu scurt, cu intrebare la sfarsit */
+  var ac = audio(); if (!ac) return;
+  out(ac);
+  var T = TEMPER[kind] || TEMPER.wolf, f = VOICE[kind] || 300, k = TRACT[kind] || 1, t = ac.currentTime + 0.04, n = T.n[2], step = 1/(T.rate*0.92), i;
+  for (i=0;i<n-1;i++){
+    var m = 1.1 + T.swing*(i % 2 ? -0.3 : 0.5);
+    syl(ac, t, step*0.8, f, m, m*1.05, m*0.97, pickV(T, i + 2), 0.5*vol, T, k);
+    t += step;
+  }
+  syl(ac, t, step*1.9, f, 1.05, 1.2, 1.2 + T.swing*1.6, pickV(T, 1), 0.6*vol, T, k, {att:0.03});      /* urca la final: "...ee?" */
+}
+/* ---------- suieratul de viteza: vant + talpici pe zapada, continuu; vuiet la avant; sasait cand sania e incinsa ---------- */
+var wind = null;
+function windMake(ac){
+  out(ac);
+  var n = ac.createBufferSource(); n.buffer = noiseBuf; n.loop = true;
+  function band(type, fr, q){ var b = ac.createBiquadFilter(), g = ac.createGain(); b.type = type; b.frequency.value = fr; b.Q.value = q; g.gain.value = 0; n.connect(b); b.connect(g); g.connect(master); return {f:b, g:g}; }
+  wind = {src:n, air:band('bandpass', 300, 0.9), run:band('lowpass', 170, 0.7), roar:band('bandpass', 520, 2.4), hiss:band('bandpass', 4300, 1.1)};
+  n.start();
+  return wind;
+}
+function windSet(ac, t, v, thr, cook){             /* v in m/s; thr = avant apasat; cook = sanie incinsa */
+  var w = wind || windMake(ac), k = clamp(v/50, 0, 1.25), tc = 0.09;
+  w.air.f.frequency.setTargetAtTime(260 + v*34, t, tc);
+  w.air.g.gain.setTargetAtTime(0.26*k*k, t, tc);
+  w.run.g.gain.setTargetAtTime(0.5*Math.min(1, k*1.6), t, tc);
+  w.roar.f.frequency.setTargetAtTime(thr ? 520 + v*6 : 420, t, 0.2);
+  w.roar.g.gain.setTargetAtTime(thr ? 0.42 : 0, t, thr ? 0.12 : 0.25);
+  w.hiss.g.gain.setTargetAtTime(cook ? 0.16 : 0, t, cook ? 0.03 : 0.5);
+}
+function windStop(ac, t){ if (wind){ ['air','run','roar','hiss'].forEach(function(n){ wind[n].g.gain.setTargetAtTime(0, t, 0.15); }); } }
+
+var SR=44100;
+async function render(dur, fn){
+  var oc = new OfflineAudioContext(1, Math.ceil(SR*dur), SR);
+  AC = oc; master = null; noiseBuf = null; wind = null; soundOn = true;
+  audio = function(){ return oc; };
+  fn(oc);
+  var buf = await oc.startRendering();
+  return Array.from(buf.getChannelData(0));
+}
+</script></body></html>
