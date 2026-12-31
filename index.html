@@ -157,6 +157,9 @@ button:disabled{opacity:.45;cursor:default}
 #mapSketch{position:static;width:min(100%,420px);height:104px;border-radius:10px;background:rgba(20,26,51,.55)}
 .seg:disabled{opacity:.5}
 .lapBtn{padding:8px 13px}
+#diffRow{margin-top:8px}
+#diffRow[hidden]{display:none}
+.diffBtn{padding:8px 11px}
 #sideRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .seg{font-family:var(--font-body);font-weight:600;font-size:14px;padding:8px 14px;border-radius:10px;
   background:rgba(238,243,251,.08);color:var(--snow);box-shadow:none;border:2px solid transparent}
@@ -199,7 +202,7 @@ button:disabled{opacity:.45;cursor:default}
   <button id="btnCam" class="mini" type="button" hidden>Cameră</button>
 
   <section class="panel" id="menu">
-    <h1>Derde<span>luș</span> <small id="ver">v1.3 · 30.12.2026</small></h1>
+    <h1>Derde<span>luș</span> <small id="ver">v1.5 · 31.12.2026</small></h1>
     <div class="tabs" role="tablist">
       <button class="seg" id="tabBtnPlay" type="button" role="tab" aria-controls="tabPlay">Joc</button>
       <button class="seg" id="tabBtnHelp" type="button" role="tab" aria-controls="tabHelp">Instrucțiuni</button>
@@ -218,6 +221,7 @@ button:disabled{opacity:.45;cursor:default}
         <canvas id="mapSketch" aria-label="Schița traseului"></canvas>
         <p class="hint" id="mapInfo"></p>
         <div class="row" id="lapRow" role="radiogroup" aria-label="Număr de ture"><span class="hint">Ture:</span></div>
+        <div class="row" id="diffRow" role="radiogroup" aria-label="Dificultatea adversarilor"><span class="hint">Adversari:</span></div>
       </div>
       <p class="hint" id="pickLabel">Alege-ți personajul:</p>
       <div id="picker" role="radiogroup" aria-labelledby="pickLabel"></div>
@@ -251,7 +255,7 @@ button:disabled{opacity:.45;cursor:default}
           <li><b>Sari:</b> butonul din colțul opus controllerului.</li>
           <li><b>Avânt:</b> ține apăsat pentru viteză în plus. Bara „Avânt” se umple; dacă ajunge la capăt, sania se încinge și mergi încet câteva secunde.</li>
           <li><b>Cameră:</b> comută între vederea de departe și cea de aproape.</li>
-          <li><b>Repară:</b> loviturile strică sania (bara „Sanie” scade), iar o sanie stricată e mai lentă și trage într-o parte. Ține apăsat ca s-o repari din mers; cât repari, mergi mai încet.</li>
+          <li><b>Repară:</b> loviturile strică sania (bara „Sanie” scade), iar o sanie stricată e mai lentă și trage într-o parte. Apasă o dată și se repară singură din mers, în cel mult 2 secunde; cât repară, mergi puțin mai încet și nu poți da avânt. A doua apăsare oprește repararea.</li>
         </ul>
         <div id="sideRow" class="hint" role="radiogroup" aria-labelledby="sideLabel">
           <span id="sideLabel">Butonul Sari (controllerul vine pe partea cealaltă):</span>
@@ -792,7 +796,7 @@ var DEFS = [
 /* niveluri 1..5: v viteza, a accelerare, g agilitate, j salt, l aterizare, b franare, r robustete */
 var ST = {
   fox:    {v:3, a:4, g:5, j:3, l:4, b:3, r:2, tag:'Cea mai agilă la curbe și bună la plecare. Pierde mult la fiecare lovitură.'},
-  hare:   {v:2, a:5, g:4, j:5, l:3, b:4, r:1, tag:'Sare cel mai sus: trece și peste bolovani. Cel mai lent la viteză maximă și cel mai fragil.'},
+  hare:   {v:2, a:5, g:4, j:5, l:3, b:4, r:2, tag:'Sare cel mai sus: trece și peste bolovani. Cel mai lent la viteză maximă și fragil la lovituri.'},
   wolf:   {v:5, a:4, g:3, j:3, l:3, b:2, r:4, tag:'Cel mai rapid pe linie dreaptă. Frânează slab, deci greșelile la viteză mare îl costă.'},
   badger: {v:4, a:2, g:2, j:1, l:5, b:5, r:5, tag:'Greu de oprit: lovituri și aterizări aproape fără pierderi, frână puternică. Pleacă încet, virează greu, sare jos.'}
 };
@@ -802,7 +806,18 @@ var me = 0;
 try { var sm = parseInt(localStorage.getItem('derdelus.char'), 10); if (sm >= 0 && sm < 4) me = sm; } catch(e){}
 var racers = [], player, state = 'menu', clock = 0, meterT = 0, shake = 0, camX = 0, camZ = -CAM_BACK, camG = 0;
 var best = null, particles = [], flakes = [], finishOrder = [];
-function bestKey(){ return mapIdx === 0 && laps === 1 ? 'derdelus.best' : 'derdelus.best.' + mapIdx + '.' + laps; }
+/* dificultatea adversarilor (doar la un jucator): top = m/s scazuti din viteza maxima, sk = sansa sa vada un obstacol,
+   bp = cat de des da avant, fx = de la ce stricaciune repara, fwd/back = elasticul fata de jucator */
+var DIFF = [
+  {name:'Fulg',       top:4.5, sk:[0.56, 0.60, 0.52], bp:0.05, fx:0.75, fwd:0.5, back:4.0},
+  {name:'Remarcabil', top:2.0, sk:[0.76, 0.82, 0.72], bp:0.15, fx:0.60, fwd:2.0, back:3.0},
+  {name:'Legendar',   top:0.5, sk:[0.90, 0.95, 0.87], bp:0.40, fx:0.40, fwd:2.5, back:1.5},
+  {name:'',           top:1.0, sk:[0.84, 0.90, 0.80], bp:0.25, fx:0.55, fwd:2.5, back:2.5}   /* multiplayer: valorile de pana la v1.4 */
+];
+var diff = 0;
+try { var sd = parseInt(localStorage.getItem('derdelus.diff'), 10); if (sd >= 0 && sd < 3) diff = sd; } catch(e){}
+function lvl(){ return mode === 'multi' ? 3 : diff; }
+function bestKey(){ var k = mapIdx === 0 && laps === 1 ? 'derdelus.best' : 'derdelus.best.' + mapIdx + '.' + laps; return lvl() === 1 || lvl() === 3 ? k : k + '.d' + lvl(); }
 function loadBest(){ best = null; try { var sv = localStorage.getItem(bestKey()); if (sv) best = parseFloat(sv) || null; } catch(e){} }
 loadBest();
 
@@ -816,11 +831,11 @@ function clearRaceFx(){
   camX = player.x; camZ = -CAM_BACK;
 }
 function resetRace(){
-  var rx = [-4.6, -1.5, 4.7], rtop = [34.6, 35.6, 36.4], rskill = [0.84, 0.9, 0.8], k = 0;
+  var rx = [-4.6, -1.5, 4.7], D = DIFF[lvl()], k = 0;
   racers = DEFS.map(function(d,i){
     var mine = i === me, r = makeRacer(d, mine ? 1.6 : rx[k]);
     r.id = i;
-    if (!mine){ r.top -= 1; r.skill = rskill[k]; k++; }
+    if (!mine){ r.top -= D.top; r.skill = D.sk[k]; k++; }
     return r;
   });
   player = racers[me];
@@ -852,7 +867,8 @@ function throttle(){
 }
 var brakeHeld = false, boostBtn = false, fixBtn = false;
 function boostHeld(){ return boostBtn || !!keys.Shift; }
-function fixHeld(){ return fixBtn || !!keys.r || !!keys.R; }
+function fixHeld(){ return fixBtn; }
+function fixToggle(){ fixBtn = !fixBtn && !!player && player.dmg > 0 && !player.finished; elFix.classList.toggle('on', fixBtn); }
 function braking(){ return brakeHeld || keys.ArrowDown || keys.s || keys.S; }
 var keys = {}, touchSteer = 0, touching = false, swipeY = 0, swiped = false;
 function jump(r){ if (state === 'race' && r.y === 0 && !r.finished && !r.walk && !r.off && !r.crash){ r.vy = 6 + r.def.st.j*0.55; r.y = 0.01; } }
@@ -867,6 +883,7 @@ window.addEventListener('keydown', function(e){
   if (e.target && e.target.tagName === 'INPUT') return;
   keys[e.key] = true;
   if (state === 'race' && (e.key === 'c' || e.key === 'C') && !e.repeat){ camToggle(); return; }
+  if (state === 'race' && (e.key === 'r' || e.key === 'R') && !e.repeat){ fixToggle(); return; }
   if (state === 'race' && e.key === ' '){
     e.preventDefault(); jump(player); return;
   }
@@ -1242,7 +1259,7 @@ function drawSketch(){
   g.save(); g.translate(a2[0], a2[1]); g.rotate(an); g.fillStyle = '#2fb6a8';
   g.beginPath(); g.moveTo(7, 0); g.lineTo(-5, -7); g.lineTo(-5, 7); g.closePath(); g.fill(); g.restore();
 }
-var lapBtns = [];
+var lapBtns = [], diffBtns = [];
 function trackUi(){
   var canEdit = mode === 'single' || (joined && amHost());
   $('trackBox').hidden = mode === 'multi' && !joined;
@@ -1255,6 +1272,8 @@ function trackUi(){
   if (!MAP.hills.length && !MAP.traps) parts.push('fără urcușuri și capcane');
   $('mapInfo').textContent = parts.join(' · ') + (mode === 'multi' ? (canEdit ? '. Tu alegi harta și turele.' : '. Harta și turele le alege organizatorul.') : '.');
   lapBtns.forEach(function(b, i){ b.disabled = !canEdit; b.setAttribute('aria-checked', i+1 === laps ? 'true' : 'false'); });
+  $('diffRow').hidden = mode !== 'single';
+  diffBtns.forEach(function(b, i){ b.setAttribute('aria-checked', i === diff ? 'true' : 'false'); });
   drawSketch();
 }
 function setTrack(mi, lp, save){
@@ -1314,7 +1333,7 @@ function mpUi(){
 }
 function setMode(v){
   if (v !== 'multi') leaveRoom();
-  mode = v; mpPhase = 'lobby'; myG = 0;
+  mode = v; mpPhase = 'lobby'; myG = 0; loadBest();
   if (v === 'multi') netInit();
   lastSent = ''; sendPresence(); mpUi();
 }
@@ -1342,6 +1361,15 @@ $('mapNext').addEventListener('click', function(){ if (canPickTrack()) setTrack(
   b.addEventListener('click', function(){ if (canPickTrack()) setTrack(mapIdx, n, true); });
   $('lapRow').appendChild(b); lapBtns.push(b);
 });
+DIFF.slice(0, 3).forEach(function(d, i){
+  var b = document.createElement('button'); b.type = 'button'; b.className = 'seg diffBtn'; b.setAttribute('role','radio'); b.textContent = d.name;
+  b.addEventListener('click', function(){
+    if (state !== 'menu' || mode !== 'single') return;
+    diff = i; try { localStorage.setItem('derdelus.diff', String(i)); } catch(e){}
+    loadBest(); trackUi();
+  });
+  $('diffRow').appendChild(b); diffBtns.push(b);
+});
 try {
   var tr0 = String(localStorage.getItem('derdelus.track') || '').split(',');
   var tm = parseInt(tr0[0], 10), tl = parseInt(tr0[1], 10);
@@ -1358,7 +1386,8 @@ function holdBtn(el, set){
   el.addEventListener('contextmenu', function(e){ e.preventDefault(); });
 }
 holdBtn(elBoost, function(v){ boostBtn = v; });
-holdBtn(elFix, function(v){ fixBtn = v; });
+elFix.addEventListener('pointerdown', function(e){ e.preventDefault(); fixToggle(); });
+elFix.addEventListener('contextmenu', function(e){ e.preventDefault(); });
 var camClose = false, camHB = 4;
 try { camClose = localStorage.getItem('derdelus.cam') === '1'; } catch(e){}
 function camToggle(){ camClose = !camClose; try { localStorage.setItem('derdelus.cam', camClose ? '1' : '0'); } catch(e){} toast(camClose ? 'Cameră aproape' : 'Cameră departe'); }
@@ -1494,7 +1523,7 @@ function stepRacer(r, steer, dt){
   var th = r === player ? throttle() : 1;
   r.bk = r === player && th < 0;
   var vmax = r.top * (0.7 + 0.3*Math.max(0, th));
-  if (r !== player) vmax += clamp((player.z - r.z)/40, -2.5, 2.5);
+  if (r !== player){ var DL = DIFF[lvl()]; vmax += clamp((player.z - r.z)/40, -DL.back, DL.fwd); }
   if (r.boost > 0){ vmax += 14; r.boost -= dt; }
   /* avant cu supraincalzire, sanie stricata, reparat din mers */
   var canAct = !r.finished && !r.walk && !r.off && r.y === 0 && r.brk <= 0;
@@ -1504,8 +1533,8 @@ function stepRacer(r, steer, dt){
     r.brk -= dt; r.dmg = Math.max(0.4, r.dmg - 0.24*dt); vmax = 7; r.boost = 0;
     if (r.brk <= 0 && r === player) toast('Sania e legată la loc. Repar-o!');
   } else if (canAct && wantF && r.dmg > 0){
-    r.fix = true; r.dmg = Math.max(0, r.dmg - dt/3.5); vmax *= 0.6;
-    if (r.dmg === 0 && r === player) toast('Sanie reparată!');
+    r.fix = true; r.dmg = Math.max(0, r.dmg - dt/1.75); vmax *= 0.8;
+    if (r.dmg === 0 && r === player){ toast('Sanie reparată!'); fixBtn = false; elFix.classList.remove('on'); }
   }
   if (r.cook > 0){
     r.cook -= dt; vmax *= 0.55;
@@ -1629,9 +1658,10 @@ function hurt(r, a){                              /* loviturile strica sania; la
     particles.push({x:r.x, y:0.6, z:r.z + 0.3, vx:(Math.random() < 0.5 ? -1 : 1)*(3 + Math.random()*3), vy:7, life:1.1, c:'#c99a6b', sz:3.2}); }
 }
 function aiPlan(r){
-  if (r.dmg > 0.55) r.aiF = true; else if (r.dmg < 0.12) r.aiF = false;
+  var D = DIFF[lvl()];
+  if (r.dmg > D.fx) r.aiF = true; else if (r.dmg < 0.12) r.aiF = false;
   var lim = 0.55 + 0.3*r.skill;
-  if (r.heat >= lim) r.aiB = false; else if (r.heat < 0.1 && hash2(Math.floor(clock*1.5), r.id + 11) < 0.25) r.aiB = true;
+  if (r.heat >= lim) r.aiB = false; else if (r.heat < 0.1 && hash2(Math.floor(clock*1.5), r.id + 11) < D.bp) r.aiB = true;
 }
 function aiSteer(r){
   var look = 16 + r.v*0.65, target = center(r.z + r.v*0.4) + r.lane, i;
