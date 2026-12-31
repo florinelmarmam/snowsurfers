@@ -53,6 +53,9 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .side-right #btnFix{left:auto;right:16px}
 .mini[hidden]{display:none}
 .mini.on{filter:brightness(1.25);transform:translateY(3px)}
+.mini.need{outline:3px solid var(--ember);outline-offset:2px;animation:need .9s ease-in-out infinite}
+@keyframes need{50%{outline-color:transparent}}
+@media (prefers-reduced-motion:reduce){.mini.need{animation:none}}
 /* Panouri */
 .panel{position:absolute;left:0;right:0;bottom:0;padding:24px 20px 28px;display:flex;flex-direction:column;
   align-items:flex-start;gap:14px;
@@ -175,6 +178,7 @@ button:disabled{opacity:.45;cursor:default}
   font-weight:800;font-size:34px;letter-spacing:-.02em;color:var(--glow);text-shadow:0 2px 0 var(--ink);
   pointer-events:none;opacity:0;transition:opacity .25s;white-space:nowrap}
 #toast.on{opacity:1}
+#toast.long{font-size:21px;letter-spacing:0;white-space:normal;width:86%;max-width:520px;text-align:center;line-height:1.25}
 </style>
 </head>
 <body>
@@ -202,7 +206,7 @@ button:disabled{opacity:.45;cursor:default}
   <button id="btnCam" class="mini" type="button" hidden>Cameră</button>
 
   <section class="panel" id="menu">
-    <h1>Derde<span>luș</span> <small id="ver">v1.5 · 31.12.2026</small></h1>
+    <h1>Derde<span>luș</span> <small id="ver">v1.7 · 31.12.2026</small></h1>
     <div class="tabs" role="tablist">
       <button class="seg" id="tabBtnPlay" type="button" role="tab" aria-controls="tabPlay">Joc</button>
       <button class="seg" id="tabBtnHelp" type="button" role="tab" aria-controls="tabHelp">Instrucțiuni</button>
@@ -932,7 +936,38 @@ var elMenu = $('menu'), elLaunch = $('launch'), elFinish = $('finish'), elHud = 
     elToast = $('toast'), elJump = $('btnJump'), elBrake = $('btnBrake'), elBoost = $('btnBoost'), elFix = $('btnFix'), elCam = $('btnCam');
 function fmt(t){ return t.toFixed(1).replace('.', ',') + ' s'; }
 var toastTimer = 0;
-function toast(txt){ elToast.textContent = txt; elToast.classList.add('on'); toastTimer = 0.9; }
+function toast(txt, dur){ elToast.textContent = txt; elToast.classList.add('on'); elToast.classList.toggle('long', !!dur); toastTimer = dur || 0.9; }
+/* semnal de sanie stricata + indicii la prima cursa (o singura data pe dispozitiv) */
+var tipSeen = '', pullSaid = false;
+try { tipSeen = localStorage.getItem('derdelus.tips') || ''; } catch(e){}
+function tipNew(k){ if (tipSeen.indexOf(k) >= 0) return false; tipSeen += k; try { localStorage.setItem('derdelus.tips', tipSeen); } catch(e){} return true; }
+function tips(){
+  elFix.classList.toggle('need', player.dmg > 0.4 && !fixBtn && !player.finished);
+  if (player.finished) return;
+  if (clock < 0.3) pullSaid = false;
+  if (player.dmg > 0.6 && !pullSaid && !fixBtn && player.brk <= 0){ pullSaid = true; toast('Sania trage într-o parte. Apasă „Repară”.', 2.4); return; }
+  if (toastTimer > 0) return;
+  if (clock > 4 && tipSeen.indexOf('b') < 0){ tipNew('b'); toast('„Avânt”: ține apăsat pentru viteză în plus.', 3); }
+  else if (player.dmg > 0.15 && tipSeen.indexOf('f') < 0){ tipNew('f'); toast('Loviturile strică sania. „Repară” o repară din mers.', 3); }
+  else if (clock > 12 && tipSeen.indexOf('c') < 0){ tipNew('c'); toast('„Cameră” schimbă unghiul de vedere.', 3); }
+}
+/* daca pe server e o versiune mai noua, pagina se reincarca singura (doar din meniu, in afara unei camere) */
+var verLast = 0;
+function verNum(v){ var p = String(v).replace(/^v/, '').split('.'); return (parseInt(p[0], 10) || 0)*1000 + (parseInt(p[1], 10) || 0); }
+function verIdle(){ return state === 'menu' && !(mode === 'multi' && joined); }
+function verCheck(){
+  if (!/^https?:$/.test(location.protocol) || !verIdle() || !window.fetch) return;
+  var now = Date.now(); if (now - verLast < 60000) return; verLast = now;
+  var mine = verNum($('ver').textContent.split(' ')[0]);
+  fetch(location.pathname + '?_=' + now, {cache:'no-store'}).then(function(r){ return r.ok ? r.text() : ''; }).then(function(t){
+    var m = /id="ver">(v[0-9.]+)/.exec(t);
+    if (!m || verNum(m[1]) <= mine || !verIdle()) return;
+    var q = '?v=' + m[1].slice(1);
+    if (location.search !== q) location.replace(location.pathname + q);
+  }).catch(function(){});
+}
+document.addEventListener('visibilitychange', function(){ if (!document.hidden) verCheck(); });
+setTimeout(verCheck, 1500);
 
 function enterLaunch(){
   state = 'launch'; meterT = 0;
@@ -977,9 +1012,9 @@ function renderFinish(){
   $('finText').textContent = txt;
   drawPodium(order);
 }
-function miniHide(){ elBoost.hidden = true; elFix.hidden = true; elCam.hidden = true; boostBtn = false; fixBtn = false; elBoost.classList.remove('on'); elFix.classList.remove('on'); }
+function miniHide(){ elBoost.hidden = true; elFix.hidden = true; elCam.hidden = true; boostBtn = false; fixBtn = false; elBoost.classList.remove('on'); elFix.classList.remove('on'); elFix.classList.remove('need'); }
 function toMenu(){
-  state = 'menu'; mpPhase = 'lobby'; myG = 0; miniHide();
+  state = 'menu'; mpPhase = 'lobby'; myG = 0; miniHide(); verCheck();
   resetRace();
   elFinish.hidden = true; elLaunch.hidden = true; elHud.hidden = true; elMenu.hidden = false;
   drawPortraits(); mpUi();
@@ -1545,7 +1580,7 @@ function stepRacer(r, steer, dt){
   }
   if (!r.thr){ r.heat = Math.max(0, r.heat - dt/4.5); if (r.heat < 0.35 && r.cook <= 0) r.hlock = false; }
   vmax *= 1 - 0.3*r.dmg;
-  if (r.dmg > 0.4 && r.y === 0) steer = clamp(steer + r.dmgDir*0.3*(r.dmg - 0.4)/0.6, -1, 1);
+  if (r.dmg > 0.6 && r.y === 0) steer = clamp(steer + r.dmgDir*0.15*(r.dmg - 0.6)/0.4, -1, 1);
   var hwz = hwAt(r.z), offTrack = Math.abs(d) > hwz;
   if (offTrack) vmax = 10 + st.r*1.5;
   if (r.off) vmax = Math.min(vmax, 12);
@@ -1652,7 +1687,7 @@ function crashStep(r, dt){                         /* se da de-a dura, alearga d
 }
 function hurt(r, a){                              /* loviturile strica sania; la capat se rupe si trebuie legata la loc */
   if (r.finished || r.brk > 0) return;
-  if (r.dmg < 0.4) r.dmgDir = Math.random() < 0.5 ? -1 : 1;
+  if (r.dmg < 0.6) r.dmgDir = Math.random() < 0.5 ? -1 : 1;
   r.dmg = Math.min(1, r.dmg + a);
   if (r.dmg >= 1){ r.brk = 2.5; r.v = Math.min(r.v, 8); r.boost = 0; burst(r, 14); r.pend = 'rant'; r.pendT = 0.75; r.emoCd = 4; if (r === player) toast('S-a rupt sania!');
     particles.push({x:r.x, y:0.6, z:r.z + 0.3, vx:(Math.random() < 0.5 ? -1 : 1)*(3 + Math.random()*3), vy:7, life:1.1, c:'#c99a6b', sz:3.2}); }
@@ -1954,6 +1989,7 @@ function burst(r, n){
     vx:(Math.random()-0.5)*7, vy:2 + Math.random()*5, life:0.7 + Math.random()*0.4});
 }
 function update(dt){
+  if (state === 'race') tips();
   if (toastTimer > 0){ toastTimer -= dt; if (toastTimer <= 0) elToast.classList.remove('on'); }
   if (shake > 0) shake -= dt;
   if (state === 'launch'){
