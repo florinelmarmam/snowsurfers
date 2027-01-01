@@ -12,9 +12,9 @@ const path = require('path');
       gheataInCaldare:__game.ices.filter(inB).length, mistreti:__game.crit.filter(c=>c.kind==='boar').map(c=>[c.z, c.st, +(c.x-__game.cx(c.z)).toFixed(1)])}); }));
   const hold = (which, back, dx, ms) => p.evaluate(async ([which, back, dx, ms])=>{ const pl=__game.player, c=__game.crit.filter(c=>c.kind==='boar').find(c=>c.st===which); clearInterval(window.__h);
     window.__h=setInterval(()=>{ pl.z=c.z-back; pl.v=0; pl.vx=0; pl.x=c.x+dx; },5); await new Promise(r=>setTimeout(r,ms)); }, [which, back, dx, ms]);
-  await hold('sleep', 8, -2.6, 2600); await p.screenshot({path: path.resolve(__dirname, 'mistret_doarme.png')});
-  await start(); await hold('go', 58, 0, 2600); await hold('go', 7, -0.8, 80); await p.screenshot({path: path.resolve(__dirname, 'mistret_treaz.png')});
-  await hold('go', 9, -2.5, 350); await p.screenshot({path: path.resolve(__dirname, 'mistret_ataca.png')});
+  await hold('sleep', 5, -1.6, 2600); await p.screenshot({path: path.resolve(__dirname, 'mistret_doarme.png')});
+  await start(); await hold('go', 58, 0, 2600); await hold('go', 5, -1.2, 80); await p.screenshot({path: path.resolve(__dirname, 'mistret_treaz.png')});
+  await hold('go', 6, -2.0, 350); await p.screenshot({path: path.resolve(__dirname, 'mistret_ataca.png')});
   await p.evaluate(()=>clearInterval(window.__h));
   // reguli: adormit - sarit trece, nesarit loveste; treaz - loveste si in salt
   const rule = async (which, jump) => { await start(); return p.evaluate(async ([which, jump])=>{ const pl=__game.player, c=__game.crit.filter(c=>c.kind==='boar').find(c=>c.st===which); __game.obs.length=0;

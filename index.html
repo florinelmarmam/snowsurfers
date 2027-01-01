@@ -2883,50 +2883,91 @@ var SPR = {
     if (o.scare <= 0){ ctx.fillStyle = '#e8c53a'; ctx.beginPath(); ctx.ellipse(hx-0.07, hy-0.05, 0.05, 0.04, 0, 0, 7); ctx.ellipse(hx+0.14, hy-0.05, 0.05, 0.04, 0, 0, 7); ctx.fill(); }
     critEye(o, hx-0.07, hy-0.05, 0.022); critEye(o, hx+0.14, hy-0.05, 0.022); critMouth(o, hx+0.05, hy+0.13, 0.045);
   },
-  boar: function(o){                                       /* mistret: adormit sta intins, cu botul pe zapada; treaz sta in picioare, cu coama zbarlita */
-    var g, i, dk = '#2e2422', md = '#4b3a34', lt = '#6a544a';
-    shadow(1.25); critFlip(o);
+  boar: function(o){                                       /* mistret: adormit sta pe burta, cu capul pe zapada; treaz sta in picioare, cu greabanul inalt si coama zbarlita */
+    var g, i, ink = '#1d1618', dk = '#33272a', md = '#514039', lt = '#7a6354', mz = '#9a7f70', ch = o.charge;
+    function mane(x0, y0, x1, y1, n, len, lean){           /* coama: o creasta de smocuri neregulate, mai lungi spre greaban */
+      ctx.fillStyle = ink; ctx.beginPath(); ctx.moveTo(x0, y0 + 0.08);
+      for (var q=0;q<n;q++){ var u = q/n, u2 = (q + 1)/n, L = len*(0.5 + 0.5*u)*(0.6 + 0.6*hash2(q, 7)), hx = x0 + (x1-x0)*u, hy = y0 + (y1-y0)*u - 0.05*Math.sin(u*3.1);
+        ctx.lineTo(hx + (x1-x0)*0.55/n - lean*L, hy - L); ctx.lineTo(x0 + (x1-x0)*u2, y0 + (y1-y0)*u2 - 0.05*Math.sin(u2*3.1) + 0.02); }
+      ctx.lineTo(x1, y1 + 0.1); ctx.closePath(); ctx.fill();
+    }
+    function fur(x0, y0, nx, ny, col){                     /* smocuri de blana pe coasta */
+      ctx.strokeStyle = col; ctx.lineWidth = 0.03; ctx.lineCap = 'round';
+      for (var a=0;a<nx;a++) for (var c=0;c<ny;c++){ var fx = x0 + a*0.21 + (c % 2)*0.1, fy = y0 + c*0.17 + 0.03*Math.sin(a*2.3 + c); ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(fx - 0.09, fy + 0.1); ctx.stroke(); }
+    }
+    function snout(x, y, rx, ry){                          /* ratul: disc mai deschis, cu doua nari */
+      ctx.fillStyle = mz; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = '#c9aa98'; ctx.beginPath(); ctx.ellipse(x + rx*0.2, y - ry*0.1, rx*0.6, ry*0.75, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = ink; ctx.beginPath(); ctx.ellipse(x + rx*0.3, y - ry*0.38, rx*0.16, ry*0.2, 0, 0, 7); ctx.ellipse(x + rx*0.3, y + ry*0.3, rx*0.16, ry*0.2, 0, 0, 7); ctx.fill();
+    }
+    function tusk(x, y, h, c){ ctx.strokeStyle = c; ctx.lineWidth = 0.075; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + 0.12, y - h*0.45, x + 0.02, y - h); ctx.stroke(); }
+    function ear(x, y, rot){ ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.fillStyle = dk; ctx.beginPath(); ctx.moveTo(-0.13, 0.04); ctx.quadraticCurveTo(-0.14, -0.28, 0.02, -0.4); ctx.quadraticCurveTo(0.16, -0.2, 0.13, 0.04); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#8a6a60'; ctx.beginPath(); ctx.moveTo(-0.05, 0); ctx.quadraticCurveTo(-0.06, -0.2, 0.02, -0.29); ctx.quadraticCurveTo(0.08, -0.15, 0.06, 0); ctx.closePath(); ctx.fill(); ctx.restore(); }
+    critFlip(o);
     if (o.st === 'sleep'){
-      var br = 1 + 0.05*Math.sin(clock*2.2 + o.id);
-      ctx.fillStyle = dk; ctx.beginPath(); ctx.ellipse(-0.55, -0.1, 0.3, 0.1, 0, 0, 7); ctx.ellipse(0.45, -0.1, 0.32, 0.1, 0, 0, 7); ctx.fill();      /* picioare stranse sub el */
+      var br = 1 + 0.045*Math.sin(clock*2.2 + o.id);
+      shadow(1.35);
+      ctx.fillStyle = ink; ctx.beginPath(); ctx.ellipse(-0.32, -0.06, 0.16, 0.07, 0, 0, 7); ctx.ellipse(0.98, -0.05, 0.15, 0.06, 0, 0, 7); ctx.fill();                    /* copite stranse sub el */
       ctx.save(); ctx.scale(1, br);
-      g = ctx.createLinearGradient(0, -0.85, 0, -0.05); g.addColorStop(0, lt); g.addColorStop(0.55, md); g.addColorStop(1, dk);
-      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(-1.1, -0.08); ctx.bezierCurveTo(-1.25, -0.6, -0.6, -0.86, 0, -0.8); ctx.bezierCurveTo(0.5, -0.78, 0.85, -0.6, 0.95, -0.08); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = dk; for (i=0;i<7;i++) tri(-0.75 + i*0.2, -0.74 - (i%2)*0.03, -0.68 + i*0.2, -0.95, -0.58 + i*0.2, -0.76, dk);                    /* coama */
+      g = ctx.createLinearGradient(0, -0.88, 0, 0); g.addColorStop(0, lt); g.addColorStop(0.45, md); g.addColorStop(1, dk);
+      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(-1.12, -0.03);                                                                                                    /* trup culcat: crupa rotunda, greaban mai inalt */
+      ctx.bezierCurveTo(-1.32, -0.3, -1.1, -0.72, -0.5, -0.78); ctx.bezierCurveTo(-0.1, -0.82, 0.25, -0.9, 0.5, -0.8); ctx.bezierCurveTo(0.8, -0.68, 0.86, -0.3, 0.8, -0.03); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = md; ctx.beginPath(); ctx.ellipse(-0.68, -0.3, 0.42, 0.29, -0.2, 0, 7); ctx.fill();                                                               /* pulpa piciorului din spate, indoita */
+      ctx.strokeStyle = 'rgba(20,14,16,.45)'; ctx.lineWidth = 0.03; ctx.beginPath(); ctx.arc(-0.68, -0.3, 0.4, -2.6, -0.3); ctx.stroke();
+      fur(-0.3, -0.62, 4, 2, 'rgba(150,126,108,.55)');
+      mane(-0.75, -0.74, 0.5, -0.82, 12, 0.26, 0.6);
       ctx.restore();
-      ctx.fillStyle = md; ctx.beginPath(); ctx.ellipse(1.0, -0.3, 0.42, 0.3, 0.1, 0, 7); ctx.fill();                                                 /* cap culcat */
-      tri(0.78, -0.5, 0.86, -0.78, 1.0, -0.55, dk);
-      ctx.fillStyle = '#8f7468'; ctx.beginPath(); ctx.ellipse(1.42, -0.2, 0.2, 0.16, 0, 0, 7); ctx.fill();                                           /* rat */
-      ctx.fillStyle = dk; ctx.beginPath(); ctx.arc(1.5, -0.24, 0.03, 0, 7); ctx.arc(1.5, -0.15, 0.03, 0, 7); ctx.fill();
-      tri(1.22, -0.16, 1.27, -0.36, 1.33, -0.17, '#f3ecdc');                                                                                         /* colt */
-      ctx.strokeStyle = '#141018'; ctx.lineWidth = 0.035; ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(1.06, -0.36, 0.07, 0.2, Math.PI - 0.2); ctx.stroke();   /* ochi inchis */
-      ctx.strokeStyle = '#4b5aa0'; ctx.lineWidth = 0.06;                                                                                             /* z z z */
-      for (i=0;i<3;i++){ var ph = (clock*0.45 + i/3) % 1, zx = 1.2 + ph*0.7 + 0.1*Math.sin(ph*9), zy = -0.8 - ph*1.3, zs = 0.1 + 0.12*ph;
-        ctx.globalAlpha *= 1 - ph*0.8; ctx.beginPath(); ctx.moveTo(zx - zs, zy - zs); ctx.lineTo(zx + zs, zy - zs); ctx.lineTo(zx - zs, zy + zs); ctx.lineTo(zx + zs, zy + zs); ctx.stroke(); ctx.globalAlpha /= 1 - ph*0.8; }
+      ctx.strokeStyle = dk; ctx.lineWidth = 0.05; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-1.2, -0.35); ctx.quadraticCurveTo(-1.4, -0.3, -1.36, -0.1); ctx.stroke();   /* coada */
+      g = ctx.createLinearGradient(0.5, -0.7, 1.4, -0.05); g.addColorStop(0, md); g.addColorStop(1, dk);
+      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(0.42, -0.62);                                                                                                     /* cap lung, asezat pe zapada */
+      ctx.bezierCurveTo(0.8, -0.74, 1.15, -0.5, 1.5, -0.27); ctx.lineTo(1.5, -0.04); ctx.lineTo(0.5, -0.03); ctx.bezierCurveTo(0.36, -0.2, 0.34, -0.45, 0.42, -0.62); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(154,127,112,.55)'; ctx.beginPath(); ctx.moveTo(0.95, -0.42); ctx.quadraticCurveTo(1.25, -0.34, 1.45, -0.2); ctx.lineTo(1.45, -0.06); ctx.lineTo(0.95, -0.06); ctx.closePath(); ctx.fill();
+      snout(1.5, -0.155, 0.075, 0.125);
+      tusk(1.2, -0.1, 0.24, '#f3ecdc');
+      ear(0.6, -0.6, -0.9);
+      ctx.strokeStyle = ink; ctx.lineWidth = 0.04; ctx.beginPath(); ctx.arc(0.92, -0.4, 0.075, 0.25, Math.PI - 0.25); ctx.stroke();                                    /* ochi inchis */
+      ctx.strokeStyle = '#4b5aa0'; ctx.lineWidth = 0.06;                                                                                                               /* z z z */
+      for (i=0;i<3;i++){ var ph = (clock*0.45 + i/3) % 1, zx = 1.25 + ph*0.7 + 0.1*Math.sin(ph*9), zy = -0.85 - ph*1.3, zz = 0.1 + 0.12*ph, al = ctx.globalAlpha;
+        ctx.globalAlpha = al*(1 - ph*0.8); ctx.beginPath(); ctx.moveTo(zx - zz, zy - zz); ctx.lineTo(zx + zz, zy - zz); ctx.lineTo(zx - zz, zy + zz); ctx.lineTo(zx + zz, zy + zz); ctx.stroke(); ctx.globalAlpha = al; }
       return;
     }
-    var run = o.charge ? 16 : 6, sw = Math.sin(clock*run + o.id)*(o.charge ? 0.3 : 0.14), bob = Math.abs(Math.sin(clock*run + o.id))*(o.charge ? 0.1 : 0.04);
-    function leg(x, s, c){ ctx.strokeStyle = c; ctx.lineWidth = 0.15; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x, -0.62); ctx.lineTo(x + s, -0.08); ctx.stroke();
-      ctx.fillStyle = '#141018'; ctx.beginPath(); ctx.ellipse(x + s, -0.05, 0.1, 0.06, 0, 0, 7); ctx.fill(); }
-    leg(-0.62, -sw, dk); leg(0.48, sw, dk);
+    var run = ch ? 16 : 6, sw = Math.sin(clock*run + o.id)*(ch ? 0.32 : 0.13), bob = Math.abs(Math.sin(clock*run + o.id))*(ch ? 0.09 : 0.03);
+    function fleg(x, s, c){                                /* picior din fata: gros sus, subtire jos, copita despicata */
+      ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(x - 0.16, -0.7); ctx.lineTo(x + 0.16, -0.7); ctx.quadraticCurveTo(x + 0.12 + s*0.5, -0.38, x + 0.08 + s, -0.1); ctx.lineTo(x - 0.08 + s, -0.1); ctx.quadraticCurveTo(x - 0.1 + s*0.5, -0.38, x - 0.16, -0.7); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = ink; ctx.beginPath(); ctx.moveTo(x - 0.1 + s, -0.12); ctx.lineTo(x + 0.1 + s, -0.12); ctx.lineTo(x + 0.13 + s, 0); ctx.lineTo(x - 0.11 + s, 0); ctx.closePath(); ctx.fill();
+    }
+    function hleg(x, s, c){                                /* picior din spate: pulpa lata, jaret indoit */
+      ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(x - 0.3, -0.85); ctx.lineTo(x + 0.22, -0.8); ctx.quadraticCurveTo(x + 0.2, -0.5, x + 0.02 + s*0.4, -0.4); ctx.lineTo(x + 0.06 + s, -0.1); ctx.lineTo(x - 0.1 + s, -0.1);
+      ctx.lineTo(x - 0.16 + s*0.4, -0.42); ctx.quadraticCurveTo(x - 0.32, -0.55, x - 0.3, -0.85); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = ink; ctx.beginPath(); ctx.moveTo(x - 0.12 + s, -0.12); ctx.lineTo(x + 0.08 + s, -0.12); ctx.lineTo(x + 0.11 + s, 0); ctx.lineTo(x - 0.13 + s, 0); ctx.closePath(); ctx.fill();
+    }
+    shadow(1.3);
+    hleg(-0.62, -sw, dk); fleg(0.62, sw, dk);                                                                                                                          /* picioarele din partea cealalta */
     ctx.translate(0, -bob);
-    g = ctx.createLinearGradient(0, -1.5, 0, -0.5); g.addColorStop(0, lt); g.addColorStop(0.5, md); g.addColorStop(1, dk);
-    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(-1.05, -0.8);                                                                                     /* trup cu umerii inalti */
-    ctx.bezierCurveTo(-1.15, -1.25, -0.5, -1.32, 0, -1.36); ctx.bezierCurveTo(0.45, -1.52, 0.85, -1.42, 0.95, -1.05);
-    ctx.bezierCurveTo(1.0, -0.7, 0.7, -0.5, 0.3, -0.5); ctx.bezierCurveTo(-0.2, -0.46, -0.8, -0.48, -1.05, -0.8); ctx.closePath(); ctx.fill();
-    for (i=0;i<9;i++) tri(-0.8 + i*0.19, -1.26 - Math.max(0, i - 3)*0.03, -0.78 + i*0.19, -1.55 - Math.max(0, i - 3)*0.04 - (o.charge ? 0.1 : 0), -0.62 + i*0.19, -1.29 - Math.max(0, i - 3)*0.03, dk);   /* coama zbarlita */
-    ctx.strokeStyle = dk; ctx.lineWidth = 0.05; ctx.beginPath(); ctx.moveTo(-1.05, -0.95); ctx.quadraticCurveTo(-1.3, -1.0, -1.25, -0.7 + sw*0.3); ctx.stroke();       /* coada */
-    leg(-0.36, sw, md); leg(0.72, -sw, md);
-    ctx.save(); ctx.translate(0.95, -0.98); ctx.rotate(o.charge ? 0.35 : 0.12);                                                                      /* cap plecat, cu rat lung */
-    ctx.fillStyle = md; ctx.beginPath(); ctx.moveTo(-0.25, -0.38); ctx.bezierCurveTo(0.25, -0.5, 0.6, -0.25, 0.95, -0.02); ctx.lineTo(0.95, 0.2); ctx.bezierCurveTo(0.5, 0.32, 0, 0.36, -0.3, 0.2); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#8f7468'; ctx.beginPath(); ctx.ellipse(0.95, 0.09, 0.1, 0.14, 0, 0, 7); ctx.fill();
-    ctx.fillStyle = dk; ctx.beginPath(); ctx.arc(0.97, 0.04, 0.025, 0, 7); ctx.arc(0.97, 0.13, 0.025, 0, 7); ctx.fill();
-    tri(0.55, 0.18, 0.66, -0.16, 0.72, 0.2, '#f3ecdc'); tri(0.38, 0.22, 0.45, 0.0, 0.5, 0.24, '#e0d6c2');                                            /* colti */
-    tri(-0.12, -0.36, -0.02, -0.7, 0.14, -0.4, dk);                                                                                                  /* ureche */
-    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(0.3, -0.16, 0.085, 0, 7); ctx.fill(); ctx.fillStyle = '#b3202a'; ctx.beginPath(); ctx.arc(0.32, -0.15, 0.05, 0, 7); ctx.fill();
-    ctx.strokeStyle = '#141018'; ctx.lineWidth = 0.05; ctx.beginPath(); ctx.moveTo(0.16, -0.3); ctx.lineTo(0.44, -0.2); ctx.stroke();                 /* spranceana incruntata */
+    ctx.strokeStyle = dk; ctx.lineWidth = 0.055; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-1.12, -1.0); ctx.quadraticCurveTo(-1.36, -1.1 - (ch ? 0.25 : 0), -1.34, -0.78 + sw*0.3 - (ch ? 0.4 : 0)); ctx.stroke();   /* coada, ridicata in atac */
+    ctx.fillStyle = ink; ctx.beginPath(); ctx.arc(-1.34, -0.76 + sw*0.3 - (ch ? 0.4 : 0), 0.06, 0, 7); ctx.fill();
+    g = ctx.createLinearGradient(0, -1.5, 0, -0.5); g.addColorStop(0, lt); g.addColorStop(0.4, md); g.addColorStop(1, dk);
+    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(-1.02, -0.62);                                                                                                      /* trup: crupa mica, spinare care urca spre greabanul inalt, piept adanc */
+    ctx.bezierCurveTo(-1.28, -0.85, -1.16, -1.16, -0.7, -1.2); ctx.bezierCurveTo(-0.3, -1.24, 0.0, -1.34, 0.32, -1.46);
+    ctx.bezierCurveTo(0.62, -1.5, 0.86, -1.3, 0.9, -1.0); ctx.bezierCurveTo(0.92, -0.72, 0.8, -0.5, 0.5, -0.48); ctx.bezierCurveTo(0.0, -0.46, -0.6, -0.44, -1.02, -0.62); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(29,22,24,.35)'; ctx.beginPath(); ctx.ellipse(-0.1, -0.55, 0.8, 0.12, 0, 0, 7); ctx.fill();                                                   /* burta in umbra */
+    fur(-0.7, -1.0, 6, 3, 'rgba(150,126,108,.55)');
+    mane(-0.8, -1.18, 0.55, -1.45, 14, ch ? 0.42 : 0.3, ch ? 0.3 : 0.65);
+    hleg(-0.78, sw, md); fleg(0.42, -sw, md);
+    ctx.save(); ctx.translate(0.72, -1.05); ctx.rotate(ch ? 0.42 : 0.16);                                                                                              /* cap: pana lunga, plecata; in atac si mai jos */
+    g = ctx.createLinearGradient(0, -0.4, 0.9, 0.3); g.addColorStop(0, md); g.addColorStop(1, dk);
+    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(-0.3, -0.42); ctx.bezierCurveTo(0.1, -0.5, 0.5, -0.3, 0.98, -0.06); ctx.lineTo(0.98, 0.2);
+    ctx.bezierCurveTo(0.6, 0.3, 0.2, 0.42, -0.2, 0.36); ctx.bezierCurveTo(-0.4, 0.2, -0.42, -0.2, -0.3, -0.42); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(154,127,112,.5)'; ctx.beginPath(); ctx.moveTo(0.4, -0.2); ctx.quadraticCurveTo(0.7, -0.14, 0.95, -0.02); ctx.lineTo(0.95, 0.16); ctx.quadraticCurveTo(0.65, 0.2, 0.4, 0.14); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = ink; ctx.lineWidth = 0.03; ctx.beginPath(); ctx.moveTo(0.92, 0.19); ctx.quadraticCurveTo(0.6, 0.27, 0.32, 0.24); ctx.stroke();                   /* gura */
+    tusk(0.52, 0.24, 0.3, '#f3ecdc'); tusk(0.36, 0.25, 0.2, '#d9cfba');
+    snout(0.99, 0.07, 0.075, 0.135);
+    ear(-0.08, -0.38, ch ? -0.75 : -0.25);
+    ctx.fillStyle = '#f3ecdc'; ctx.beginPath(); ctx.ellipse(0.3, -0.12, 0.075, 0.06, 0.3, 0, 7); ctx.fill();                                                           /* ochi mic, incruntat */
+    ctx.fillStyle = ink; ctx.beginPath(); ctx.arc(0.32, -0.11, 0.04, 0, 7); ctx.fill();
+    ctx.strokeStyle = ink; ctx.lineWidth = 0.055; ctx.beginPath(); ctx.moveTo(0.16, -0.26); ctx.lineTo(0.42, -0.17); ctx.stroke();
     ctx.restore();
-    if (o.charge){ ctx.fillStyle = 'rgba(255,255,255,.8)'; for (i=0;i<3;i++){ ctx.beginPath(); ctx.arc(-1.2 - i*0.3, -0.12 - hash2(i, Math.floor(clock*20))*0.3, 0.1 + 0.05*i, 0, 7); ctx.fill(); } }   /* zapada aruncata in urma */
+    if (ch){ ctx.fillStyle = 'rgba(255,255,255,.85)'; for (i=0;i<4;i++){ ctx.beginPath(); ctx.arc(-1.15 - i*0.28, -0.1 - hash2(i, Math.floor(clock*20))*0.35 + bob, 0.09 + 0.045*i, 0, 7); ctx.fill(); } }   /* zapada aruncata in urma */
   },
   bear: function(o){
     shadow(o.stood ? 0.9 : 1.3); critFlip(o);
