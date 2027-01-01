@@ -3,7 +3,7 @@ const { chromium, devices } = require('playwright');
 const path = require('path');
 (async () => {
   const b = await chromium.launch(); const errs=[];
-  for (const [name, vp] of [['mare', null], ['mic', {width:360, height:680}]]){
+  for (const [name, vp] of [['mare', null], ['mediu', {width:412, height:750}], ['mic', {width:360, height:680}]]){
     const ctx = await b.newContext(vp ? { ...devices['Pixel 7'], viewport: vp } : { ...devices['Pixel 7'] }); const p = await ctx.newPage();
     p.on('pageerror', e => { if (errs.length<5) errs.push(String(e)); });
     await p.goto('file://' + path.resolve(__dirname, '../index.html')); await p.waitForTimeout(900);

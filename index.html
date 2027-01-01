@@ -168,6 +168,26 @@ ol li span:last-child{margin-left:auto}
 #menu:not(.home) #stats{font-size:12px;gap:2px 16px}
 #menu:not(.home) #stats i{width:8px;height:8px}
 #menu:not(.home) #btnStart{padding-top:11px;padding-bottom:11px}
+/* ecranul de reglaje: titlul si felul cursei stau sus, pe cer; restul e jos, pe fondul inchis */
+#menu:not(.home):not(.help){top:0;padding:0;background:none}
+#menu:not(.home):not(.help) #menuHead{margin:0 0 auto;padding:18px 16px 0;width:100%;max-width:none;gap:10px;flex-wrap:wrap}
+#menu:not(.home):not(.help) #menuHead b{font-size:clamp(34px,10.5vw,46px);line-height:1;text-shadow:0 2px 10px rgba(10,16,50,.55)}
+#menu:not(.home):not(.help) #gtTag{font-size:13.5px;padding:6px 12px;box-shadow:0 2px 8px rgba(10,16,50,.35)}
+#menu:not(.home):not(.help) #btnHome{background:rgba(20,26,51,.45)}
+#menu:not(.home):not(.help) #tabPlay{max-width:none;padding:44px 16px 18px;background:linear-gradient(to top,rgba(20,26,51,.95) 0%,rgba(20,26,51,.88) 80%,rgba(20,26,51,0) 100%)}
+@media (min-height:700px){                          /* pe ecrane inalte e loc: totul mai aerisit */
+  #menu:not(.home):not(.help) #tabPlay{gap:13px}
+  #menu:not(.home) #trackBox{gap:9px}
+  #menu:not(.home) .seg{padding:8px 13px;font-size:14px}
+  #menu:not(.home) #modeRow .seg{padding:8px 10px;font-size:13.5px}
+  #menu:not(.home) #mapSketch{height:66px}
+  #menu:not(.home) .row{gap:8px}
+  #menu:not(.home) .pick{padding:5px 2px 7px}
+  #menu:not(.home) .pick canvas{width:52px;height:58px}
+  #menu:not(.home) #charTag{font-size:13.5px;line-height:1.35}
+  #menu:not(.home) #stats{font-size:12.5px;gap:5px 16px}
+  #menu:not(.home) #btnStart{padding-top:13px;padding-bottom:13px;margin-top:2px}
+}
 #menu.help{background:rgba(20,26,51,.9);padding-top:28px;top:0}
 .tabpane{display:flex;flex-direction:column;align-items:flex-start;gap:14px;width:100%}
 .tabpane[hidden]{display:none}
