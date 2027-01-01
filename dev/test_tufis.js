@@ -5,7 +5,7 @@ const path = require('path');
   const b = await chromium.launch(); const errs=[]; const ctx = await b.newContext({ ...devices['Pixel 7'] }); const p = await ctx.newPage();
   p.on('pageerror', e => { if (errs.length<3) errs.push(String(e)); });
   await p.goto('file://' + path.resolve(__dirname, '../index.html')); await p.waitForTimeout(300);
-  const start = () => p.evaluate(async ()=>{ __game.setTrack(0,1); __game.toLaunch(); __game.push(); await new Promise(r=>setTimeout(r,150)); __game.racers.forEach(r=>{ if(r!==__game.player) r.z=-80; }); __game.crit.length=0; });
+  const start = () => p.evaluate(async ()=>{ __game.setTrack(1,1);   /* Serpentina: de la etapa cu satul, traseul 1 nu mai are chei */ __game.toLaunch(); __game.push(); await new Promise(r=>setTimeout(r,150)); __game.racers.forEach(r=>{ if(r!==__game.player) r.z=-80; }); __game.crit.length=0; });
   await start();
   console.log('tufisuri:', await p.evaluate(()=>JSON.stringify(__game.obs.filter(o=>o.kind==='bush').map(o=>[o.z, +o.off.toFixed(1)]))));
   for (let i=0;i<3;i++){

@@ -252,6 +252,42 @@ def cabin():
     S.add(_ell((0, -0.1, 0.8), (3.6, 0.35, 2.4)), 2, rough=0.05)
     return S
 
+def house(seed, W=3.0, Hw=1.35, D=2.1, base=0.5, ridge='z', wins=(-1.4, 1.4), door=0.0, chim=(1.6, -0.5), tone=(0.34, 0.20, 0.12), stone_to=0.0, barn=False, snow=0.32, sw=None, sh=None):
+    """casa de sat din barne, pe temelie de piatra, cu zapada groasa pe acoperis. ridge='z': frontonul spre drum; ridge='x': streasina spre drum"""
+    top = base + 2*Hw; half = W if ridge == 'z' else D; apex = top + 0.93*half
+    S = Scene(sw or 2*W + 2.6, sh or apex + 2.2, seed, rough=0.0, pxm=60); S.back = 9.0; S.far = 16; S.pal = True; S.fine = 0.06
+    per = 0.30
+    tn = np.array(tone, np.float32)
+    wood = lambda p: tn*((0.5 + 0.8*fbm(p*np.array([2.5, 30, 2.5], np.float32) + 3 + seed, 4))*(0.5 + 0.5*np.abs(np.sin(p[..., 1]*np.pi/per))**0.35))[..., None]
+    wall = _box((0, base + Hw, 0), (W, Hw, D), 0.03); logs = lambda p: wall(p) - 0.04*np.abs(np.sin(p[..., 1]*np.pi/per))
+    ax = (lambda p: np.abs(p[..., 0])) if ridge == 'z' else (lambda p: np.abs(p[..., 2]))
+    al = (lambda p: np.abs(p[..., 2])) if ridge == 'z' else (lambda p: np.abs(p[..., 0]))
+    ln = D if ridge == 'z' else W; k = 0.68*half
+    e = lambda p: ax(p)*0.68 + (p[..., 1] - top)*0.73
+    gab = lambda p: np.maximum(np.maximum(e(p) - k, al(p) - ln), top - 0.1 - p[..., 1])
+    S.add(lambda p: np.minimum(logs(p), gab(p) - 0.02*np.abs(np.sin(p[..., 1]*np.pi/per))), 0, wood)
+    if base > 0: S.add(_box((0, base/2, 0), (W + 0.06, base/2 + 0.02, D + 0.06), 0.04), 0, _stone, rough=0.05)
+    if stone_to > 0: S.add(_box((0, base + stone_to/2, 0), (W + 0.05, stone_to/2, D + 0.05), 0.04), 0, _stone, rough=0.05)
+    S.add(lambda p: np.maximum(np.maximum(np.abs(e(p) - (k + 0.07 + snow/2)) - snow/2, al(p) - ln - 0.4), top - 0.55 - p[..., 1]), 1, rough=0.09 if ridge == 'z' else 0.13)
+    S.add(lambda p: np.maximum(np.maximum(np.abs(e(p) - (k + 0.05)) - 0.05, al(p) - ln - 0.28), top - 0.6 - p[..., 1]), 0, (0.16, 0.10, 0.07))
+    win = lambda p: np.array([2.2, 1.55, 0.7], np.float32)*(0.75 + 0.25*noise(p*6))[..., None]
+    frame = (0.14, 0.085, 0.055); wy = base + Hw + 0.12
+    for x in wins:
+        S.add(_box((x, wy, D), (0.45, 0.48, 0.05)), 0, win).add(_box((x, wy, D + 0.03), (0.04, 0.48, 0.05)), 0, frame).add(_box((x, wy, D + 0.03), (0.45, 0.04, 0.05)), 0, frame)
+        S.add(_box((x, wy - 0.56, D + 0.1), (0.58, 0.05, 0.12)), 0, frame).add(_ell((x, wy - 0.47, D + 0.12), (0.56, 0.08, 0.13)), 1, rough=0.03)
+    if barn:
+        S.add(_box((door, base + 0.95, D + 0.08), (0.9, 0.95, 0.06)), 0, _wood((0.17, 0.10, 0.065), (30, 2, 3)))
+        S.add(_box((door, base + 0.95, D + 0.13), (0.03, 0.95, 0.04)), 0, frame).add(_box((door, base + 1.93, D + 0.12), (0.98, 0.06, 0.06)), 0, frame)
+    else:
+        S.add(_box((door, base + 0.9, D), (0.4, 0.9, 0.06)), 0, _wood((0.20, 0.11, 0.07), (30, 2, 3)))
+        S.add(_box((door, base/2, D + 0.35), (0.6, base/2 + 0.02, 0.35), 0.04), 0, _stone).add(_ell((door, base + 0.06, D + 0.38), (0.62, 0.09, 0.36)), 1, rough=0.03)
+    if chim:
+        cx, cz = chim; off = abs(cx) if ridge == 'z' else abs(cz); cy = top + 0.93*(half - off) + 0.55
+        S.add(_box((cx, cy, cz), (0.3, 0.85, 0.3)), 0, _stone).add(_ell((cx, cy + 0.88, cz), (0.38, 0.13, 0.38)), 1, rough=0.03)
+        S.chim = (cx, cy + 1.0)
+    S.add(_ell((0, -0.1, D*0.45), (W + 1.1, 0.38, D + 0.5)), 2, rough=0.05)
+    return S
+
 def render_cliff(path, N=256):
     """textura de perete de stanca, in tonuri de gri in jurul mijlocului (jocul o suprapune peste culoarea peretelui): lespezi colturoase la doua scari,
        fiecare intoarsa altfel fata de lumina, crapaturi subtiri, praguri si suprafata zgrunturoasa. Se repeta fara cusatura pe orizontala."""
@@ -345,7 +381,7 @@ def render(obj, path):
     rgba = np.concatenate([col*a[..., None], a[..., None]], -1).reshape(H//SS, SS, W//SS, SS, 4).mean(axis=(1, 3))
     rgb = rgba[..., :3]/np.maximum(1e-4, rgba[..., 3:]); out = np.concatenate([rgb, rgba[..., 3:]], -1)
     im = Image.fromarray((np.clip(out, 0, 1)*255 + 0.5).astype(np.uint8), 'RGBA')
-    if getattr(obj, 'pal', False): im.quantize(colors=255, method=2).save(path, optimize=True)      # brazii: paleta de 255 de culori, de patru ori mai mic
+    if getattr(obj, 'pal', False): im.quantize(colors=255, method=2, dither=(Image.Dither.NONE if getattr(obj, 'flat', False) else Image.Dither.FLOYDSTEINBERG)).save(path, optimize=True)      # brazii: paleta de 255 de culori, de patru ori mai mic
     else: im.save(path, optimize=True)
     bg = Image.new('RGBA', im.size, (226, 233, 248, 255)); bg.alpha_composite(im); bg.resize((im.size[0]*(3 if PREV else 1), im.size[1]*(3 if PREV else 1))).save(path.replace('.png', '_pe_zapada.png'))
     return os.path.getsize(path)
@@ -400,7 +436,9 @@ def render_sky(kind, path, W=768, H=480):
     Image.fromarray((np.clip(out, 0, 1)*255 + 0.5).astype(np.uint8), 'RGB').save(path, quality=82, optimize=True)
     return os.path.getsize(path)
 
-OBJ = {'snowman': snowman, 'bush0': lambda: bush(5), 'bush1': lambda: bush(11), 'twig': twig, 'aval': avalpile, 'cabin': cabin,
+OBJ = {'house0': lambda: house(31), 'house1': lambda: house(47, W=3.7, Hw=1.25, D=1.9, base=0.45, ridge='x', wins=(-2.4, 2.4, 0.9), door=-0.8, chim=(2.2, -0.3), tone=(0.40, 0.25, 0.14)),
+       'barn': lambda: house(63, W=2.5, Hw=1.45, D=2.0, base=0.0, wins=(), chim=None, tone=(0.26, 0.19, 0.15), stone_to=1.1, barn=True, snow=0.4),
+       'snowman': snowman, 'bush0': lambda: bush(5), 'bush1': lambda: bush(11), 'twig': twig, 'aval': avalpile, 'cabin': cabin,
        'fir0': lambda: Fir(3), 'fir1': lambda: Fir(8, H=6.4, R=1.55, tiers=9, snow=0.75),
        
     'rock0': lambda: Rock(3),
