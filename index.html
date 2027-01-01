@@ -45,6 +45,8 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .gauges{display:flex;gap:10px}
 .gauge{flex:1;display:flex;align-items:center;gap:6px;font-size:11px;font-weight:600;letter-spacing:.03em;text-transform:uppercase}
 .gauge b{flex:1;height:7px;border-radius:4px;background:rgba(20,26,51,.45);overflow:hidden}
+.gauge em{font-style:normal;font-size:15px;font-weight:800;color:#ffd23a;letter-spacing:0}
+#survRow{margin-top:5px}
 .gauge i{display:block;height:100%;width:0;border-radius:4px;background:var(--ember)}
 .mini{position:absolute;bottom:172px;left:16px;width:66px;padding:11px 0;font-size:14px;border-radius:14px;touch-action:none}
 #btnCam{left:164px;width:70px;font-size:13px;background:var(--shade);box-shadow:0 5px 0 #6f7fb0}
@@ -196,6 +198,10 @@ button:disabled{opacity:.45;cursor:default}
       <div class="gauge"><span>Avânt</span><b><i id="gHeat"></i></b></div>
       <div class="gauge"><span>Sanie</span><b><i id="gDmg"></i></b></div>
     </div>
+    <div class="gauges" id="survRow" hidden>
+      <div class="gauge"><span>Forță</span><b><i id="gForce"></i></b></div>
+      <div class="gauge"><span>Bani</span><em id="coins">0</em></div>
+    </div>
   </div>
 
   <div id="toast"></div>
@@ -216,6 +222,10 @@ button:disabled{opacity:.45;cursor:default}
       <div class="tabs" role="radiogroup" aria-label="Mod de joc">
         <button class="seg" id="modeSingle" type="button" role="radio">Un jucător</button>
         <button class="seg" id="modeMulti" type="button" role="radio">Mai mulți jucători</button>
+      </div>
+      <div class="tabs" id="gtRow" role="radiogroup" aria-label="Fel de cursă">
+        <button class="seg" id="gtRace" type="button" role="radio">Întrecere</button>
+        <button class="seg" id="gtSurv" type="button" role="radio">Supraviețuire</button>
       </div>
       <div class="tabpane" id="trackBox">
         <div class="row" id="mapRow">
@@ -261,6 +271,7 @@ button:disabled{opacity:.45;cursor:default}
           <li><b>Avânt:</b> ține apăsat pentru viteză în plus. Bara „Avânt” se umple; dacă ajunge la capăt, sania se încinge și mergi încet câteva secunde.</li>
           <li><b>Cameră:</b> comută între vederea de departe și cea de aproape.</li>
           <li><b>Repară:</b> loviturile strică sania (bara „Sanie” scade), iar o sanie stricată e mai lentă și trage într-o parte. Apasă o dată și se repară singură din mers, în cel mult 2 secunde; cât repară, mergi puțin mai încet și nu poți da avânt. A doua apăsare oprește repararea.</li>
+          <li><b>Supraviețuire</b> (la „Un jucător”): cursa nu are sosire. Sania se strică și de la mers, puțin câte puțin, și se repară doar cu bani: aurul valorează 2, argintul 1; unii bani se iau doar din săritură. Reparatul cere și forță, care scade în timp. Vulpea, iepurele și bursucul o refac din tufele cu fructe roșii; vulpea, lupul și bursucul și din vânat: intră cu sania într-un miel sau într-un mistreț, cu prețul unei sănii aproape rupte. Când sania se rupe și nu mai ai cu ce s-o legi, ai ieșit din cursă. Câștigă cine ajunge cel mai departe.</li>
         </ul>
         <div id="sideRow" class="hint" role="radiogroup" aria-labelledby="sideLabel">
           <span id="sideLabel">Butonul Sari (controllerul vine pe partea cealaltă):</span>
@@ -1081,7 +1092,7 @@ loadBest();
 
 function makeRacer(d, x){
   return {id:0, def:d, x:x, z:0, v:0, vx:0, y:0, vy:0, boost:0, stun:0, finished:false, time:0,
-    top: 37 + d.st.v*1.3, heat:0, cook:0, hlock:false, dmg:0, dmgDir:1, brk:0, fix:false, thr:false, skill:1, lane:x*0.9, trail:[], lastTrail:0, walk:false, slip:0, slipDir:1, lapN:1};
+    top: 37 + d.st.v*1.3, heat:0, cook:0, hlock:false, dmg:0, dmgDir:1, brk:0, gold:SV.gold0, force:1, out:false, fix:false, thr:false, skill:1, lane:x*0.9, trail:[], lastTrail:0, walk:false, slip:0, slipDir:1, lapN:1};
 }
 /* ---------- vremea ----------
    Vremea e o functie de distanta pe traseu, nu de timp: toti concurentii au aceeasi vreme in acelasi loc.
@@ -1130,6 +1141,74 @@ function wxStep(){                                   /* vremea vazuta de jucator
   for (k=0;k<3;k++){ MTINT[k] = sa.t[k] + (sb.t[k] - sa.t[k])*skyU; FOG[k] = sa.f[k] + (sb.f[k] - sa.f[k])*skyU; MNT[0][k] = sa.m[0][k] + (sb.m[0][k] - sa.m[0][k])*skyU; MNT[1][k] = sa.m[1][k] + (sb.m[1][k] - sa.m[1][k])*skyU; }
   VIS = DRAW*Math.max(0.22, 1 - 0.76*WX[1] - 0.3*WX[0]);      /* ceata deasa: se vede la circa 65 m; ninsoare deasa: la circa 190 m */
 }
+/* ---------- Supravietuire: cursa fara sfarsit ----------
+   Sania se uzeaza si la mers (1% pe km) si la lovituri; se repara doar cu bani (aur = 2, argint = 1) si cu forta.
+   Forta scade in timp si la reparat; se reface cu fructe (ierbivore, omnivore) sau cu vanat (carnivore, omnivore).
+   Iese din cursa cel caruia i se rupe sania si nu mai are cu ce s-o lege la loc. Castiga cine ajunge cel mai departe. */
+var gtype = 'race', lapsSel = 1, SURV_LAPS = 30, picks = [], survAlone = false, survBest = 0;
+var DIET = {fox:'omni', hare:'herb', wolf:'carn', badger:'omni'};
+var SV = {wear:0.01/1000, fixGold:10, fixForce:0.25, tieGold:3, tieForce:0.08, tieTo:0.7, forceT:600, berry:0.3, lamb:0.35, boar:0.6, gold0:6};
+function surv(){ return gtype === 'surv' && mode === 'single'; }
+function survKey(){ return 'derdelus.surv.' + mapIdx; }
+function picksBuild(){                             /* bani si tufe cu fructe, pe fiecare tura */
+  picks = []; survAlone = false;
+  try { survBest = parseFloat(localStorage.getItem(survKey())) || 0; } catch(e){ survBest = 0; }
+  if (!surv()) return;
+  for (var k=0;k<laps;k++){
+    var r = rngMake(MAP.seed + 500 + k*7), z = 140 + r()*40, off = k*LAP, i, u, zz, hw, x, o, j;
+    while (z < LAP - 60){
+      zz = z + off; hw = Math.max(2, hwAt(zz) - 1.6); u = r();
+      if (u < 0.45){ x = (r()*2 - 1)*hw*0.8; for (i=0;i<3;i++) picks.push({kind:'coin', g:0, val:1, z:zz + i*4, x:center(zz + i*4) + x, y:0}); }         /* argint, la indemana */
+      else if (u < 0.65) picks.push({kind:'coin', g:1, val:2, z:zz, x:center(zz) + (r() < 0.5 ? -1 : 1)*hw, y:0});                                      /* aur, pe margine */
+      else if (u < 0.85){ x = (r()*2 - 1)*hw*0.6; picks.push({kind:'coin', g:1, val:2, z:zz, x:center(zz) + x, y:1.5}); }                              /* aur, in aer: doar din saritura */
+      else {                                                                                                                                        /* aur, chiar dupa un obstacol mare */
+        o = null; for (j=0;j<obstacles.length;j++){ var q = obstacles[j]; if (q.z > zz && q.z < zz + 50 && (q.kind === 'rock' || q.kind === 'log' || q.kind === 'snowman')){ o = q; break; } }
+        if (o) picks.push({kind:'coin', g:1, val:2, z:o.z + 5, x:o.x, y:0}); else picks.push({kind:'coin', g:0, val:1, z:zz, x:center(zz), y:0});
+      }
+      z += 55 + r()*45;
+    }
+    for (z = 330 + r()*120; z < LAP - 100; z += 420 + r()*160){ zz = z + off; picks.push({kind:'berry', z:zz, x:center(zz) + (r() < 0.5 ? -1 : 1)*Math.max(2, hwAt(zz) - 1.8), y:0, id:Math.floor(z)}); }
+  }
+  picks.sort(function(a,b){ return a.z - b.z; });
+}
+function survOut(r){                               /* sania nu mai poate fi reparata: concurentul iese din cursa */
+  if (r.finished) return;
+  r.finished = true; r.out = true; r.time = clock; r.dist = r.z; finishOrder.push(r); r.y = 0; r.vy = 0; startFall(r);
+  if (r === player){
+    if (r.z > survBest){ survBest = r.z; r.rec = true; try { localStorage.setItem(survKey(), String(Math.round(r.z))); } catch(e){} }
+    toast('Sania e distrusă. Ai ieșit din cursă.', 3);
+  } else if (state === 'race' && !player.finished){
+    if (racers.every(function(q){ return q === player || q.finished; })){ survAlone = true; toast(r.def.name + ' a ieșit. Ai rămas singur în cursă!', 3); }
+    else toast(r.def.name + ' a ieșit din cursă.', 2.4);
+  }
+}
+function survPick(r){                              /* ce aduna concurentul de pe traseu */
+  var diet = DIET[r.def.kind];
+  for (var i=0;i<picks.length;i++){
+    var c = picks[i]; if (c.z < r.z - 2) continue; if (c.z > r.z + 2) break;
+    if (c.got || Math.abs(c.x - r.x) > (c.kind === 'berry' ? 1.5 : 1.2)) continue;
+    if (c.kind === 'coin'){
+      if (c.y > 0 ? r.y < 0.6 : r.y > 1.2) continue;
+      c.got = true; r.gold += c.val;
+      if (r === player){ sayCoin(c.g); particles.push({x:c.x, y:c.y + 0.8, z:c.z, vx:0, vy:5, life:0.5, c:c.g ? '#ffd23a' : '#e8eefb', sz:1.6}); }
+    } else if (r.y < 0.8 && diet !== 'carn' && r.force < 0.98){
+      c.got = true; r.force = Math.min(1, r.force + SV.berry); r.v *= 0.85;
+      if (r === player){ toast('Fructe! Ai prins putere.'); sayCoin(1); }
+    }
+  }
+}
+function sayCoin(g){                               /* clinchet scurt de moneda */
+  var ac = audio(); if (!ac || !soundOn) return;
+  var t = ac.currentTime + 0.01, o = ac.createOscillator(), o2 = ac.createOscillator(), gn = ac.createGain();
+  o.type = 'sine'; o2.type = 'sine'; o.frequency.value = g ? 1760 : 1320; o2.frequency.value = g ? 2640 : 1980;
+  gn.gain.setValueAtTime(0.0001, t); gn.gain.exponentialRampToValueAtTime(0.16, t + 0.008); gn.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+  o.connect(gn); o2.connect(gn); gn.connect(out(ac)); o.start(t); o2.start(t); o.stop(t + 0.3); o2.stop(t + 0.3);
+}
+function setGtype(v){
+  if (state !== 'menu') return;
+  gtype = v; try { localStorage.setItem('derdelus.gtype', v); } catch(e){}
+  setTrack(mapIdx, surv() ? SURV_LAPS : lapsSel, false);
+}
 function clearRaceFx(){
   wxBuild();
   clock = 0; particles = []; finishOrder = []; shake = 0; fx = []; ahead = {}; sideT = {}; chaseT = {}; cer = null;
@@ -1146,7 +1225,7 @@ function resetRace(){
   });
   player = racers[me];
   remoteBy = {};
-  buildCritters();
+  buildCritters(); picksBuild();
   rebuildDots(); clearRaceFx();
 }
 function rebuildDots(){
@@ -1159,6 +1238,7 @@ function rebuildDots(){
   document.getElementById('placeOf').textContent = ' din ' + racers.length;
 }
 function ranking(){
+  if (surv()) return racers.slice().sort(function(a,b){ return (a.out ? a.dist : 1e9 + a.z) < (b.out ? b.dist : 1e9 + b.z) ? 1 : -1; });   /* cei ramasi in cursa sunt inaintea celor iesiti */
   return racers.slice().sort(function(a,b){
     if (a.finished && b.finished) return a.time - b.time;
     if (a.finished) return -1; if (b.finished) return 1; return b.z - a.z; });
@@ -1296,7 +1376,7 @@ var finBest = false;
 function showFinish(){
   state = 'done';
   if (mode === 'multi') mpPhase = 'done';
-  finBest = best === null || player.time < best;
+  finBest = !surv() && (best === null || player.time < best);
   if (finBest){ best = player.time; try { localStorage.setItem(bestKey(), String(best)); } catch(e){} }
   elFinish.hidden = false; elHud.hidden = true; elJump.hidden = true; elStick.hidden = true; stickReset(); miniHide();
   $('btnAgain').hidden = mode === 'multi';
@@ -1307,6 +1387,13 @@ function renderFinish(){
   var order = ranking(), place = order.indexOf(player) + 1, n = racers.length;
   var running = mode === 'multi' && racers.some(function(r){ return !r.finished; });
   $('finTitle').textContent = 'Locul ' + place;
+  if (surv()){
+    var alive = racers.filter(function(r){ return !r.finished; }).length;
+    $('finText').textContent = (place === 1 ? 'Ai rezistat cel mai mult.' : (alive ? (alive === 1 ? 'Un adversar e încă în cursă.' : alive + ' adversari sunt încă în cursă.') : 'Ceilalți au ieșit după tine.'))
+      + ' Ai parcurs ' + km(player.dist) + ' în ' + fmt(player.time) + (player.rec ? ', cel mai departe de până acum.' : '. Recordul tău: ' + km(survBest) + '.')
+      + ' ' + order.filter(function(r){ return r !== player; }).map(function(r){ return r.def.name + ': ' + (r.out ? km(r.dist) : 'în cursă, ' + km(r.z)); }).join(', ') + '.';
+    drawPodium(order); return;
+  }
   var msg = place === 1 ? (running ? 'Ești primul deocamdată.' : 'Ai câștigat cursa.')
     : (place === n && !running ? 'Ai ajuns ultimul. Pârtia rămâne aceeași, încearcă din nou.' : 'Aproape. Un start mai bun și ești primul.');
   var txt = msg + ' Timpul tău: ' + fmt(player.time) + (finBest ? ', cel mai bun de până acum.' : '. Cel mai bun timp: ' + fmt(best) + '.');
@@ -1610,6 +1697,10 @@ function trackUi(){
   if (MAP.traps) parts.push(MAP.traps > 6 ? 'multe capcane' : 'câteva capcane');
   if (!MAP.hills.length && !MAP.traps) parts.push('fără urcușuri și capcane');
   $('mapInfo').textContent = parts.join(' · ') + (mode === 'multi' ? (canEdit ? '. Tu alegi harta și turele.' : '. Harta și turele le alege organizatorul.') : '.');
+  var sv = surv();
+  $('gtRow').style.display = mode !== 'single' ? 'none' : ''; $('lapRow').style.display = sv ? 'none' : '';
+  $('gtRace').setAttribute('aria-checked', sv ? 'false' : 'true'); $('gtSurv').setAttribute('aria-checked', sv ? 'true' : 'false');
+  if (sv) $('mapInfo').textContent = parts.join(' · ') + '. Fără sosire: rezistă cât mai mult. ' + (survBest ? 'Recordul tău: ' + km(survBest) + '.' : '');
   lapBtns.forEach(function(b, i){ b.disabled = !canEdit; b.setAttribute('aria-checked', i+1 === laps ? 'true' : 'false'); });
   $('diffRow').hidden = mode !== 'single';
   diffBtns.forEach(function(b, i){ b.setAttribute('aria-checked', i === diff ? 'true' : 'false'); });
@@ -1618,7 +1709,7 @@ function trackUi(){
 function setTrack(mi, lp, save){
   mapIdx = mi; laps = lp; MAP = MAPS[mi]; LAP = MAP.lap;
   buildTrack(); loadBest();
-  if (save) try { localStorage.setItem('derdelus.track', mi + ',' + lp); } catch(e){}
+  if (save) try { localStorage.setItem('derdelus.track', mi + ',' + (lp > 5 ? lapsSel : lp)); } catch(e){}
   if (state === 'menu') resetRace();
   lastSent = ''; sendPresence(); mpUi();
 }
@@ -1673,9 +1764,12 @@ function mpUi(){
 function setMode(v){
   if (v !== 'multi') leaveRoom();
   mode = v; mpPhase = 'lobby'; myG = 0; loadBest();
+  if (laps !== (surv() ? SURV_LAPS : lapsSel)) setTrack(mapIdx, surv() ? SURV_LAPS : lapsSel, false);   /* Supravietuirea e deocamdata doar la un jucator */
   if (v === 'multi') netInit();
   lastSent = ''; sendPresence(); mpUi();
 }
+$('gtRace').addEventListener('click', function(){ setGtype('race'); });
+$('gtSurv').addEventListener('click', function(){ setGtype('surv'); });
 $('modeSingle').addEventListener('click', function(){ setMode('single'); });
 $('modeMulti').addEventListener('click', function(){ setMode('multi'); });
 $('nick').value = nick;
@@ -1697,7 +1791,7 @@ $('mapPrev').addEventListener('click', function(){ if (canPickTrack()) setTrack(
 $('mapNext').addEventListener('click', function(){ if (canPickTrack()) setTrack((mapIdx + 1) % MAPS.length, laps, true); });
 [1,2,3,4,5].forEach(function(n){
   var b = document.createElement('button'); b.type = 'button'; b.className = 'seg lapBtn'; b.setAttribute('role','radio'); b.textContent = String(n);
-  b.addEventListener('click', function(){ if (canPickTrack()) setTrack(mapIdx, n, true); });
+  b.addEventListener('click', function(){ if (canPickTrack()){ lapsSel = n; setTrack(mapIdx, n, true); } });
   $('lapRow').appendChild(b); lapBtns.push(b);
 });
 DIFF.slice(0, 3).forEach(function(d, i){
@@ -1712,7 +1806,7 @@ DIFF.slice(0, 3).forEach(function(d, i){
 try {
   var tr0 = String(localStorage.getItem('derdelus.track') || '').split(',');
   var tm = parseInt(tr0[0], 10), tl = parseInt(tr0[1], 10);
-  if (tm >= 0 && tm < MAPS.length && tl >= 1 && tl <= 5 && (tm !== 0 || tl !== 1)) setTrack(tm, tl, false);
+  if (tm >= 0 && tm < MAPS.length && tl >= 1 && tl <= 5 && (tm !== 0 || tl !== 1)){ lapsSel = tl; setTrack(tm, tl, false); }
 } catch(e){}
 $('btnMenu').addEventListener('click', toMenu);
 $('btnStart').addEventListener('click', startPressed);
@@ -1868,12 +1962,20 @@ function stepRacer(r, steer, dt){
   if (r.boost > 0){ vmax += 14; r.boost -= dt; }
   /* avant cu supraincalzire, sanie stricata, reparat din mers */
   var canAct = !r.finished && !r.walk && !r.off && r.y === 0 && r.brk <= 0;
+  if (surv() && !r.finished && state === 'race'){           /* uzura de la mers si oboseala */
+    r.force = Math.max(0, r.force - dt/SV.forceT);
+    if (r.brk <= 0){ r.dmg += SV.wear*r.v*dt; if (r.dmg >= 1) hurt(r, 0); }
+  }
   var wantB = r === player ? boostHeld() : r.aiB, wantF = r === player ? fixHeld() : r.aiF;
   r.fix = false; r.thr = false;
   if (r.brk > 0){
-    r.brk -= dt; r.dmg = Math.max(0.4, r.dmg - 0.24*dt); vmax = 7; r.boost = 0;
+    r.brk -= dt; r.dmg = Math.max(surv() ? SV.tieTo : 0.4, r.dmg - 0.24*dt); vmax = 7; r.boost = 0;
     if (r.brk <= 0 && r === player) toast('Sania e legată la loc. Repar-o!');
+  } else if (canAct && wantF && r.dmg > 0 && surv() && (r.gold <= 0 || r.force <= 0)){
+    if (r === player){ toast(r.gold <= 0 ? 'Nu ai bani de reparații. Adună monede.' : 'Nu mai ai forță. ' + (DIET[r.def.kind] === 'carn' ? 'Vânează un miel sau un mistreț.' : 'Caută o tufă cu fructe.'), 2.4); fixBtn = false; elFix.classList.remove('on'); }
   } else if (canAct && wantF && r.dmg > 0){
+    var fixd = Math.min(r.dmg, dt/1.75);
+    if (surv()){ r.gold = Math.max(0, r.gold - fixd*SV.fixGold); r.force = Math.max(0, r.force - fixd*SV.fixForce); }
     r.fix = true; r.dmg = Math.max(0, r.dmg - dt/1.75); vmax *= 0.8;
     if (r.dmg === 0 && r === player){ toast('Sanie reparată!'); fixBtn = false; elFix.classList.remove('on'); }
   }
@@ -1995,8 +2097,9 @@ function stepRacer(r, steer, dt){
         }
       }
     }
+    if (surv()) survPick(r);
     if (r.z >= L){
-      r.finished = true; r.time = clock; finishOrder.push(r); startFall(r);
+      if (surv()) survOut(r); else { r.finished = true; r.time = clock; finishOrder.push(r); startFall(r); }
     }
   }
   if (r.z - r.lastTrail > 1.5){
@@ -2018,6 +2121,10 @@ function hurt(r, a){                              /* loviturile strica sania; la
   if (r.finished || r.brk > 0) return;
   if (r.dmg < 0.6) r.dmgDir = Math.random() < 0.5 ? -1 : 1;
   r.dmg = Math.min(1, r.dmg + a);
+  if (r.dmg >= 1 && surv()){                       /* legatul saniei costa; fara bani sau fara forta, cursa s-a terminat */
+    if (r.gold < SV.tieGold || r.force < SV.tieForce){ survOut(r); return; }
+    r.gold -= SV.tieGold; r.force -= SV.tieForce;
+  }
   if (r.dmg >= 1){ r.brk = 2.5; r.v = Math.min(r.v, 8); r.boost = 0; burst(r, 14); r.pend = 'rant'; r.pendT = 0.75; r.emoCd = 4; if (r === player) toast('S-a rupt sania!');
     particles.push({x:r.x, y:0.6, z:r.z + 0.3, vx:(Math.random() < 0.5 ? -1 : 1)*(3 + Math.random()*3), vy:7, life:1.1, c:'#c99a6b', sz:3.2}); }
 }
@@ -2096,7 +2203,7 @@ function knockDown(r){
 function crittersStep(dt){
   for (var i=0;i<critters.length;i++){
     var c = critters[i], K = CRIT[c.kind], j;
-    if (c.z < player.z - 60) continue;
+    if (c.z < player.z - 60 || c.eaten) continue;
     if (c.z > player.z + 260) break;
     if (c.scare > 0) c.scare -= dt;
     c.t += dt;
@@ -2140,6 +2247,13 @@ function crittersStep(dt){
       else if (r.y > 0.4) continue;
       c.hit[r.id] = 1;
       if (c.kind !== 'boar' && (c.scare <= 0 || c.kind === 'bear' || c.kind === 'crow')) critSay(c);
+      var hunt = surv() && DIET[r.def.kind] !== 'herb' && (c.kind === 'boar' || c.kind === 'lamb');
+      if (hunt){                                            /* vanat: hrana multa, dar sania are mult de suferit */
+        c.eaten = true; r.force = Math.min(1, r.force + (c.kind === 'boar' ? SV.boar : SV.lamb)); if (c.kind === 'boar') hurt(r, 0.2);
+        if (!r.finished) knockDown(r);
+        if (r === player && !r.finished) toast(c.kind === 'boar' ? 'Ai vânat mistrețul! Forță multă, sanie ruptă.' : 'Ai vânat mielul! Ai prins putere.', 2.4);
+        continue;
+      }
       if (c.kind === 'boar'){ knockDown(r); if (r === player) toast('Mistrețul!'); c.scare = 1; c.charge = false; if (c.st === 'sleep'){ c.st = 'go'; c.dir = c.x >= r.x ? 1 : -1; } c.tired = true; critSay(c); }
       else if (c.kind === 'bear' || c.kind === 'crow'){ knockDown(r); if (r === player) toast(c.kind === 'bear' ? 'Ursul!' : 'Cioara!'); if (c.kind === 'bear') c.scare = 1; }
       else {
@@ -2979,6 +3093,25 @@ var SPR = {
     ctx.fillStyle = '#eef3fb'; ctx.font = '800 1.25px "Bricolage Grotesque", "Trebuchet MS", sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText((o && o.label) || 'SOSIRE', 0, -5.7);
   },
+  coin: function(o){                                       /* ban care se roteste: aur sau argint; cei din aer plutesc deasupra umbrei */
+    var t = performance.now()/1000, w = Math.abs(Math.cos(t*3.2 + o.z*0.7)), cy = -0.62 - o.y - 0.06*Math.sin(t*4 + o.z), R = 0.42;
+    ctx.fillStyle = 'rgba(60,70,130,.22)'; ctx.beginPath(); ctx.ellipse(0, 0, 0.36, 0.1, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = o.g ? '#b9790a' : '#7d8aa6'; ctx.beginPath(); ctx.ellipse(0.04, cy, R*Math.max(0.16, w), R, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = o.g ? '#ffc52e' : '#dfe6f3'; ctx.beginPath(); ctx.ellipse(0, cy, R*Math.max(0.12, w), R, 0, 0, 7); ctx.fill();
+    if (w > 0.3){ ctx.fillStyle = o.g ? '#ffe58a' : '#ffffff'; ctx.beginPath(); ctx.ellipse(-0.08*w, cy - 0.1, R*0.5*w, R*0.55, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = o.g ? '#e09a12' : '#aeb9cf'; ctx.beginPath(); ctx.ellipse(0, cy, R*0.22*w, R*0.3, 0, 0, 7); ctx.fill(); }
+  },
+  berry: function(o){                                      /* tufa cu fructe: mai mica decat tufisul-obstacol si plina de boabe rosii */
+    var i, sd = o.id || 1;
+    shadow(1.0);
+    ctx.save(); ctx.scale(0.72, 0.72); if (!sprite('bush' + (sd % 2), 3.4, 2.8)){ ctx.fillStyle = '#5a3a2a'; ctx.fillRect(-0.9, -1.6, 1.8, 1.6); } ctx.restore();
+    for (i=0;i<16;i++){
+      var bx = (hash2(i, sd) - 0.5)*1.7, by = -0.45 - hash2(i, sd + 3)*1.15*(1 - 0.5*Math.abs(bx)/0.85);
+      ctx.fillStyle = '#8f0f1c'; ctx.beginPath(); ctx.arc(bx + 0.015, by + 0.015, 0.085, 0, 7); ctx.fill();
+      ctx.fillStyle = '#e0243a'; ctx.beginPath(); ctx.arc(bx, by, 0.075, 0, 7); ctx.fill();
+      ctx.fillStyle = '#ff9aa6'; ctx.beginPath(); ctx.arc(bx - 0.02, by - 0.025, 0.022, 0, 7); ctx.fill();
+    }
+  },
   snowman: function(){
     shadow(0.95);
     if (sprite('snowman', 2.6, 3.4)) return;
@@ -3510,10 +3643,11 @@ function render(){
   for (i=0;i<scenery.length;i++){ o = scenery[i]; if (o.z > camZ+0.8 && o.z < camZ+DRAW) list.push(o); }
   for (i=0;i<obstacles.length;i++){ o = obstacles[i]; if (o.z > camZ+0.8 && o.z < camZ+DRAW) list.push(o); }
   for (i=0;i<critters.length;i++){
-    o = critters[i]; if (o.z <= camZ+0.8 || o.z >= camZ+DRAW) continue;
+    o = critters[i]; if (o.z <= camZ+0.8 || o.z >= camZ+DRAW || o.eaten) continue;
     list.push(o);
     if (o.kind === 'cat') list.push({kind:'cattree', x:center(o.z) + o.side*(HW + 1.0), z:o.z + 0.3, side:o.side});   /* copacul desfrunzit din care sare pisica */
   }
+  for (i=0;i<picks.length;i++){ o = picks[i]; if (o.z > camZ+DRAW) break; if (!o.got && o.z > camZ+0.8) list.push(o); }
   for (i=0;i<racers.length;i++){ o = racers[i]; if (o.z > camZ+0.8 && o.z < camZ+DRAW) list.push(o); }
   for (i=0;i<racers.length;i++){ o = racers[i]; if (o.fall && o.fall.off && o.fall.sz > camZ+0.8) list.push({kind:'sled', x:o.fall.sx, z:o.fall.sz}); }
   for (i=0;i<racers.length;i++){ o = racers[i]; if (o.crash && o.crash.t < CR_RUN && o.z + sledOff(o.crash) > camZ+0.8) list.push({kind:'sled', x:o.x + o.crash.dir*0.5*Math.min(1, o.crash.t*2), z:o.z + sledOff(o.crash), rot:o.crash.t < CR_ROLL ? o.crash.t*9*o.crash.dir : 0}); }
@@ -3603,6 +3737,7 @@ function render(){
   }
 }
 
+function km(z){ return (Math.max(0, z)/1000).toFixed(2).replace('.', ',') + ' km'; }
 function hud(){
   if (state === 'launch'){
     $('needle').style.left = ((0.5 + 0.5*Math.sin(meterT*5.2))*100) + '%';
@@ -3614,9 +3749,12 @@ function hud(){
     return;
   }
   if (state !== 'race') return;
-  var place = 1;
+  var place = 1, sv = surv();
+  $('survRow').hidden = !sv;
+  if (sv){ var gf = $('gForce'); gf.style.width = (player.force*100).toFixed(0) + '%'; gf.style.background = player.force < 0.2 ? '#e23b4e' : (player.force < 0.45 ? '#ffd23a' : '#58b7ff'); $('coins').textContent = String(Math.floor(player.gold)); }
   racers.forEach(function(r,i){
-    if (r !== player && (r.finished && !player.finished || (!r.finished && !player.finished && r.z > player.z))) place++;
+    if (sv){ if (r !== player && !r.finished && !player.finished && r.z > player.z) place++; }
+    else if (r !== player && (r.finished && !player.finished || (!r.finished && !player.finished && r.z > player.z))) place++;
     if (dots[i]) dots[i].style.left = (clamp(r.z/L, 0, 1)*100) + '%';
   });
   if (player.finished) place = ranking().indexOf(player) + 1;
@@ -3625,7 +3763,8 @@ function hud(){
   var gh = $('gHeat'), gd = $('gDmg'), hp = 1 - player.dmg;
   gh.style.width = (player.heat*100).toFixed(0) + '%'; gh.style.background = player.cook > 0 || player.hlock ? '#e23b4e' : (player.heat > 0.75 ? '#ff8a3d' : '#ffd23a');
   gd.style.width = (hp*100).toFixed(0) + '%'; gd.style.background = hp < 0.35 ? '#e23b4e' : (hp < 0.65 ? '#ffd23a' : '#3cc46a');
-  $('time').textContent = fmt(player.finished ? player.time : clock) + (laps > 1 ? ' · tura ' + Math.min(laps, Math.floor(Math.max(0, player.z)/LAP) + 1) + '/' + laps : '');
+  if (sv) $('time').textContent = km(player.finished ? player.dist : player.z) + ' · ' + fmt(player.finished ? player.time : clock);
+  else $('time').textContent = fmt(player.finished ? player.time : clock) + (laps > 1 ? ' · tura ' + Math.min(laps, Math.floor(Math.max(0, player.z)/LAP) + 1) + '/' + laps : '');
 }
 
 /* ---------- bucla ---------- */
@@ -3636,7 +3775,7 @@ function frame(t){
   if (state === 'done') cerTick(dt);
   requestAnimationFrame(frame);
 }
-window.__game = {img:IMG, noCliff:function(){ cliffCv = {}; }, setMode:function(m){ mode = m; }, beginMp:function(g){ beginMp(g); }, setWx:function(k){ wxKeys = [{z:-1e9, k:k}]; wxI = 0; }, get wx(){ return wxKeys.map(function(q){ return [Math.round(q.z), q.k]; }); }, gorges:function(){ return MAP.gorge; }, get obs(){ return obstacles; }, get razz(){ return razzBuf ? razzBuf.duration : 0; }, get crit(){ return critters; }, get ices(){ return ices; }, get wind(){ return wind ? {on:wind.on, air:wind.air.g.gain.value, run:wind.run.g.gain.value, roar:wind.roar.g.gain.value} : null; }, emote:function(i,t){ emote(racers[i],t); }, get cer(){ return cer; }, cx:function(z){ return center(z); }, setTrack:function(a,b){ setTrack(a,b,false); }, get branches(){ return branches.map(function(b){ return [Math.round(b.z), +((b.x0+b.x1)/2).toFixed(1)]; }); }, get track(){ return {map:mapIdx, laps:laps, L:L, LAP:LAP, obs:obstacles.length, traps:traps.map(function(t){ return [t.kind, Math.round(t.z), +t.x.toFixed(1)]; }), hills:MAP.hills}; },get racers(){ return racers; }, get mp(){ return {mode:mode, phase:mpPhase, net:netState, peers:mpPeers().length, joined:joined, locked:locked, host:amHost()}; },get state(){ return state; }, get player(){ return player; }, toLaunch:toLaunch, push:push, knock:function(i,d){ knockOff(racers[i], d||1); }, jump:function(){ jump(player); }};
+window.__game = {img:IMG, fix:fixToggle, setGtype:setGtype, get picks(){ return picks; }, SV:SV, noCliff:function(){ cliffCv = {}; }, setMode:function(m){ mode = m; }, beginMp:function(g){ beginMp(g); }, setWx:function(k){ wxKeys = [{z:-1e9, k:k}]; wxI = 0; }, get wx(){ return wxKeys.map(function(q){ return [Math.round(q.z), q.k]; }); }, gorges:function(){ return MAP.gorge; }, get obs(){ return obstacles; }, get razz(){ return razzBuf ? razzBuf.duration : 0; }, get crit(){ return critters; }, get ices(){ return ices; }, get wind(){ return wind ? {on:wind.on, air:wind.air.g.gain.value, run:wind.run.g.gain.value, roar:wind.roar.g.gain.value} : null; }, emote:function(i,t){ emote(racers[i],t); }, get cer(){ return cer; }, cx:function(z){ return center(z); }, setTrack:function(a,b){ setTrack(a,b,false); }, get branches(){ return branches.map(function(b){ return [Math.round(b.z), +((b.x0+b.x1)/2).toFixed(1)]; }); }, get track(){ return {map:mapIdx, laps:laps, L:L, LAP:LAP, obs:obstacles.length, traps:traps.map(function(t){ return [t.kind, Math.round(t.z), +t.x.toFixed(1)]; }), hills:MAP.hills}; },get racers(){ return racers; }, get mp(){ return {mode:mode, phase:mpPhase, net:netState, peers:mpPeers().length, joined:joined, locked:locked, host:amHost()}; },get state(){ return state; }, get player(){ return player; }, toLaunch:toLaunch, push:push, knock:function(i,d){ knockOff(racers[i], d||1); }, jump:function(){ jump(player); }};
 resetRace(); resize(); drawPortraits();
 requestAnimationFrame(frame);
 })();
