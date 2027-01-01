@@ -141,6 +141,117 @@ class Fir(Rock):
         return np.where(tr[..., None], np.array([0.16, 0.10, 0.07], np.float32)*(0.6 + 0.8*fbm(p*np.array([20, 3, 20], np.float32), 3))[..., None], col)
     nodust = True; pal = True
 
+def _sph(c, r): c = np.array(c, np.float32); return lambda p: np.linalg.norm(p - c, axis=-1) - r
+def _ell(c, r): c = np.array(c, np.float32); r = np.array(r, np.float32); return lambda p: (np.linalg.norm((p - c)/r, axis=-1) - 1)*r.min()
+def _cap(a, b, r0, r1=None):
+    a = np.array(a, np.float32); b = np.array(b, np.float32); ab = b - a; L2 = float(ab @ ab); r1 = r0 if r1 is None else r1
+    def f(p):
+        t = np.clip(((p - a) @ ab)/L2, 0, 1); return np.linalg.norm(p - a - t[..., None]*ab, axis=-1) - (r0 + (r1 - r0)*t)
+    return f
+def _box(c, h, rd=0.02):
+    c = np.array(c, np.float32); h = np.array(h, np.float32)
+    def f(p):
+        q = np.abs(p - c) - h + rd; return np.linalg.norm(np.maximum(q, 0), axis=-1) + np.minimum(q.max(axis=-1), 0) - rd
+    return f
+class Scene:
+    """obiect alcatuit din piese simple: fiecare piesa = (distanta, material, culoare). material 0 = colorat, 1 = zapada, 2 = troian care se pierde in zapada de jos"""
+    def __init__(self, w, h, seed=1, rough=0.03, pxm=None):
+        self.w = w; self.h = h; self.parts = []; self.off = np.random.RandomState(seed).rand(3).astype(np.float32)*20; self.rough = rough
+        if pxm: self.pxm = (pxm*0.55 if PREV else pxm)
+    def add(self, f, mat=0, col=(0.5, 0.5, 0.5), rough=None): self.parts.append((f, mat, col, self.rough if rough is None else rough)); return self
+    def _all(self, p):
+        nz = fbm(p*4 + self.off, 3) - 0.5; nf = noise(p*19 + self.off) - 0.5
+        return [f(p) + rg*(nz + getattr(self, 'fine', 0.3)*nf) for f, m, c, rg in self.parts]
+    def sdf(self, p):
+        ds = self._all(p); d = ds[0]; m = np.full(d.shape, self.parts[0][1], np.int32)
+        for di, (f, mt, c, rg) in zip(ds[1:], self.parts[1:]):
+            nr = di < d; d = np.where(nr, di, d); m = np.where(nr, mt, m)
+        return d, m
+    def albedo(self, p):
+        ds = self._all(p); best = np.full(p.shape[:-1], 1e9, np.float32); col = np.zeros(p.shape, np.float32)
+        for di, (f, mt, c, rg) in zip(ds, self.parts):
+            if mt: continue
+            nr = di < best; best = np.where(nr, di, best); col = np.where(nr[..., None], (c(p) if callable(c) else np.array(c, np.float32)), col)
+        return col
+def _wood(base, fq=(3, 22, 3)):
+    b = np.array(base, np.float32); q = np.array(fq, np.float32); return lambda p: b*(0.55 + 0.9*fbm(p*q + 3, 4))[..., None]
+def _stone(p): g = 0.16 + 0.3*fbm(p*5 + 2); return np.stack([g, g, g*1.06], -1)
+
+def snowman():
+    S = Scene(2.6, 3.4, 4, rough=0.05, pxm=90); S.pal = True
+    S.add(_ell((0, 0.62, 0), (0.78, 0.72, 0.74)), 1).add(_sph((0, 1.55, 0), 0.52), 1).add(_sph((0, 2.27, 0), 0.37), 1)
+    S.add(_ell((0, -0.06, 0.15), (1.2, 0.2, 0.8)), 2, rough=0.02)
+    coal = (0.03, 0.03, 0.035)
+    for x in (-0.13, 0.13): S.add(_sph((x, 2.36, 0.33), 0.045), 0, coal, 0.01)
+    for i, x in enumerate((-0.14, -0.07, 0, 0.07, 0.14)): S.add(_sph((x, 2.16 - 0.03*(1 - abs(x)/0.14)**0.5*0 - 0.035*(1 - (x/0.14)**2), 0.345), 0.026), 0, coal, 0.005)
+    for y in (1.75, 1.52, 1.29): S.add(_sph((0, y, 0.5 - 0.11*abs(y - 1.52)/0.23), 0.05), 0, coal, 0.01)
+    S.add(_cap((0, 2.27, 0.33), (0.06, 2.24, 0.78), 0.06, 0.008), 0, lambda p: np.array([0.95, 0.38, 0.06], np.float32)*(0.8 + 0.4*noise(p*60))[..., None], 0.005)
+    red = lambda p: np.array([0.62, 0.07, 0.10], np.float32)*(0.75 + 0.5*(np.sin(p[..., 0]*70 + p[..., 2]*70) > 0))[..., None]
+    S.add(lambda p: np.sqrt((np.sqrt(p[..., 0]**2 + p[..., 2]**2) - 0.3)**2 + ((p[..., 1] - 1.98)*0.8)**2) - 0.085, 0, red, 0.015)
+    S.add(_cap((0.22, 1.95, 0.26), (0.34, 1.45, 0.36), 0.075, 0.06), 0, red, 0.015)
+    hat = (0.035, 0.04, 0.07)
+    S.add(lambda p: np.maximum(np.sqrt(p[..., 0]**2 + p[..., 2]**2) - 0.42, np.abs(p[..., 1] - 2.56) - 0.035), 0, hat, 0.005)
+    S.add(lambda p: np.maximum(np.sqrt(p[..., 0]**2 + p[..., 2]**2) - 0.27, np.abs(p[..., 1] - 2.82) - 0.27), 0, hat, 0.005)
+    br = _wood((0.30, 0.19, 0.12), (30, 30, 30))
+    for sx in (-1, 1):
+        S.add(_cap((sx*0.42, 1.62, 0.05), (sx*0.98, 2.02, 0.12), 0.04, 0.025), 0, br, 0.01)
+        S.add(_cap((sx*0.8, 1.9, 0.09), (sx*0.95, 2.28, 0.1), 0.022, 0.014), 0, br, 0.005).add(_cap((sx*0.88, 1.95, 0.1), (sx*1.16, 1.93, 0.16), 0.02, 0.012), 0, br, 0.005)
+    return S
+def bush(seed=5):
+    S = Scene(3.4, 2.8, seed, rough=0.012, pxm=100); S.pal = True; rs = np.random.RandomState(seed); br = _wood((0.27, 0.16, 0.11), (40, 40, 40)); n = 17
+    S.add(_ell((0, -0.04, 0.1), (1.0, 0.2, 0.7)), 2, rough=0.03)
+    for i in range(n):
+        u = i/(n - 1.0); an = (u - 0.5)*2.1 + 0.25*(rs.rand() - 0.5); L = (1.5 + 0.8*rs.rand())*(1 - 0.2*abs(u - 0.5)*2); zz = (rs.rand() - 0.5)*1.0
+        b = np.array([(u - 0.5)*0.7, 0.0, zz*0.3]); m = b + np.array([np.sin(an*0.4)*L*0.55, np.cos(an*0.4)*L*0.55, zz*0.4]); t = b + np.array([np.sin(an)*L, max(0.35, np.cos(an)*L), zz])
+        S.add(_cap(b, m, 0.034, 0.026), 0, br).add(_cap(m, t, 0.026, 0.012), 0, br)
+        S.add(_ell(t + [0, 0.03, 0], (0.13 + 0.06*rs.rand(), 0.09, 0.12)), 1, rough=0.04)
+        for q in range(2):
+            f = 0.35 + 0.4*rs.rand(); sp = m + (t - m)*f; e = sp + np.array([(rs.rand() - 0.5)*0.6, 0.18 + 0.25*rs.rand(), (rs.rand() - 0.5)*0.5])
+            S.add(_cap(sp, e, 0.017, 0.009), 0, br)
+            if rs.rand() < 0.6: S.add(_ell(e + [0, 0.02, 0], (0.09, 0.06, 0.08)), 1, rough=0.03)
+            elif rs.rand() < 0.6: S.add(_sph(e + [0, -0.03, 0.02], 0.034), 0, (0.75, 0.05, 0.04), 0.0)
+        if i % 2 == 0: S.add(_ell((b + m)/2 + (m - b)*0.3 + [0, 0.04, 0], (0.12, 0.055, 0.1)), 1, rough=0.03)
+    return S
+def twig():
+    S = Scene(1.8, 1.6, 9, rough=0.012); S.pal = True; br = _wood((0.30, 0.19, 0.13), (40, 40, 40))
+    S.add(_ell((0, -0.03, 0.1), (0.72, 0.17, 0.5)), 2, rough=0.03)
+    for a, b, r0, r1 in (((-0.1, 0, 0), (0.08, 0.5, 0.05), 0.06, 0.05), ((0.08, 0.5, 0.05), (0.44, 0.84, 0.0), 0.05, 0.025), ((0.08, 0.5, 0.05), (-0.3, 0.8, 0.12), 0.042, 0.02),
+                         ((0.27, 0.68, 0.02), (0.55, 0.62, 0.15), 0.025, 0.012), ((-0.14, 0.67, 0.1), (-0.17, 0.95, 0.05), 0.022, 0.01), ((-0.38, 0, 0.1), (-0.54, 0.36, 0.16), 0.035, 0.015)):
+        S.add(_cap(a, b, r0, r1), 0, br)
+    for c in ((0.44, 0.87, 0), (-0.3, 0.83, 0.12), (0.1, 0.55, 0.06)): S.add(_ell(c, (0.09, 0.05, 0.08)), 1, rough=0.03)
+    return S
+def avalpile():
+    """gramada de avalansa, mai inalta spre perete (dreapta): bulgari de zapada, stanci, un trunchi rupt si crengi"""
+    S = Scene(9.0, 4.4, 12, rough=0.13, pxm=64); S.fine = 0.06; S.pal = True; rs = np.random.RandomState(12)
+    S.add(_ell((0.3, 0.0, 0), (4.0, 1.5, 1.6)), 1).add(_ell((2.0, 0.9, -0.2), (2.2, 2.3, 1.4)), 1).add(_ell((-1.6, 0.3, 0.2), (2.0, 1.2, 1.3)), 1)
+    S.add(_ell((0, -0.08, 0.3), (4.4, 0.25, 1.9)), 2, rough=0.03)
+    for i in range(16):
+        x = -3.6 + 7.0*rs.rand(); y = max(0.1, 0.25 + (0.5 + 0.35*x)*rs.rand()); S.add(_sph((x, y, 0.9 + 0.7*rs.rand() - abs(x)*0.1), 0.22 + 0.3*rs.rand()), 1, rough=0.1)
+    for x, y, z, r in ((-2.3, 0.55, 1.1, 0.5), (0.9, 1.5, 1.05, 0.62), (2.9, 0.5, 1.2, 0.48), (-0.4, 0.3, 1.6, 0.34), (2.4, 2.4, 0.7, 0.45)):
+        S.add(_ell((x, y, z), (r, r*0.78, r*0.8)), 0, _stone, 0.14)
+    bark = _wood((0.20, 0.13, 0.09), (4, 30, 30))
+    S.add(_cap((-1.2, 0.5, 1.2), (1.6, 2.5, 0.9), 0.2, 0.17), 0, bark, 0.03)
+    for a, b in (((0.3, 1.6, 1.0), (-0.2, 2.5, 1.2)), ((1.0, 2.1, 1.0), (1.9, 2.6, 1.3)), ((-3.0, 0.4, 1.3), (-3.5, 1.3, 1.2)), ((3.2, 1.2, 1.0), (3.7, 2.2, 1.1))): S.add(_cap(a, b, 0.05, 0.02), 0, bark, 0.01)
+    return S
+def cabin():
+    S = Scene(8.0, 6.8, 21, rough=0.0, pxm=60); S.back = 8.0; S.far = 14; S.pal = True
+    wood = lambda p: np.array([0.34, 0.20, 0.12], np.float32)*((0.5 + 0.8*fbm(p*np.array([2.5, 30, 2.5], np.float32) + 3, 4))*(0.55 + 0.45*np.abs(np.sin(p[..., 1]*np.pi/0.32))**0.35))[..., None]
+    wall = _box((0, 1.5, 0), (2.6, 1.5, 2.0), 0.03); logs = lambda p: wall(p) - 0.035*np.abs(np.sin(p[..., 1]*np.pi/0.32))
+    gab = lambda p: np.maximum(np.maximum(np.abs(p[..., 0])*0.68 + (p[..., 1] - 3.0)*0.73 - 1.75, np.abs(p[..., 2]) - 2.0), 2.9 - p[..., 1])
+    S.add(lambda p: np.minimum(logs(p), gab(p) - 0.02*np.abs(np.sin(p[..., 1]*np.pi/0.32))), 0, wood)
+    roofsnow = lambda p: np.maximum(np.maximum(np.abs(np.abs(p[..., 0])*0.68 + (p[..., 1] - 3.0)*0.73 - 2.02) - 0.2, np.abs(p[..., 2]) - 2.35), 2.55 - p[..., 1] - 0.5*np.abs(p[..., 0])*0)
+    S.add(roofsnow, 1, rough=0.09)
+    S.add(lambda p: np.maximum(np.maximum(np.abs(np.abs(p[..., 0])*0.68 + (p[..., 1] - 3.0)*0.73 - 1.8) - 0.05, np.abs(p[..., 2]) - 2.25), 2.6 - p[..., 1]), 0, (0.16, 0.10, 0.07))
+    win = lambda p: np.array([2.2, 1.55, 0.7], np.float32)*(0.75 + 0.25*noise(p*6))[..., None]
+    frame = (0.14, 0.085, 0.055)
+    for x in (-1.3, 1.3):
+        S.add(_box((x, 1.65, 2.0), (0.5, 0.5, 0.05)), 0, win).add(_box((x, 1.65, 2.03), (0.045, 0.5, 0.05)), 0, frame).add(_box((x, 1.65, 2.03), (0.5, 0.045, 0.05)), 0, frame)
+        S.add(_box((x, 1.08, 2.1), (0.62, 0.05, 0.12)), 0, frame).add(_ell((x, 1.17, 2.12), (0.6, 0.08, 0.13)), 1, rough=0.03)
+    S.add(_box((0, 1.0, 2.0), (0.42, 1.0, 0.06)), 0, _wood((0.20, 0.11, 0.07), (30, 2, 3)))
+    S.add(_box((1.5, 4.6, -0.6), (0.32, 0.9, 0.32)), 0, _stone).add(_ell((1.5, 5.52, -0.6), (0.4, 0.14, 0.4)), 1, rough=0.03)
+    S.add(_ell((0, -0.1, 0.8), (3.6, 0.35, 2.4)), 2, rough=0.05)
+    return S
+
 def render_mount(seed, path, W=800, H=240):
     """lant de munti inzapeziti, vazut de departe, pictat prin calcul: doua creste (una departata, in ceata, una apropiata),
        cu muchii care coboara din varfuri, fete luminate si umbrite, stanca pe fetele abrupte si padure la poale.
@@ -264,7 +375,8 @@ def render_sky(kind, path, W=768, H=480):
     Image.fromarray((np.clip(out, 0, 1)*255 + 0.5).astype(np.uint8), 'RGB').save(path, quality=82, optimize=True)
     return os.path.getsize(path)
 
-OBJ = {'fir0': lambda: Fir(3), 'fir1': lambda: Fir(8, H=6.4, R=1.55, tiers=9, snow=0.75),
+OBJ = {'snowman': snowman, 'bush0': lambda: bush(5), 'bush1': lambda: bush(11), 'twig': twig, 'aval': avalpile, 'cabin': cabin,
+       'fir0': lambda: Fir(3), 'fir1': lambda: Fir(8, H=6.4, R=1.55, tiers=9, snow=0.75),
        
     'rock0': lambda: Rock(3),
     'rock1': lambda: Rock(11, r=(0.95, 0.62, 0.8), c=(0.05, 0.42, 0), snow=0.5),
