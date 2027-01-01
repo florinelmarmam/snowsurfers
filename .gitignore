@@ -1,3 +1,4 @@
 dev/*.png
 dev/*.wav
 /anim*.png
+dev/sprites/*_pe_zapada.png

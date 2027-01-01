@@ -2757,6 +2757,16 @@ function critMouth(o, x, y, s){
   ctx.fillStyle = '#141a33'; ctx.beginPath(); ctx.ellipse(x, y, s, s*1.5, 0, 0, 7); ctx.fill();
   ctx.fillStyle = '#e85a7a'; ctx.beginPath(); ctx.ellipse(x, y + s*0.7, s*0.6, s*0.5, 0, 0, 7); ctx.fill();
 }
+/* imaginile obstacolelor (stanci, busteni): calculate cu dev/gen_sprites.py si puse aici de dev/embed_sprites.py */
+/*SPRITES-BEGIN*/
+var SPRITE_B64 = {};
+/*SPRITES-END*/
+var IMG = {};
+Object.keys(SPRITE_B64).forEach(function(k){ var im = new Image(); im.src = 'data:image/png;base64,' + SPRITE_B64[k]; IMG[k] = im; });
+function sprite(name, w, h){                            /* deseneaza imaginea in metri: linia solului e la 0,3 m de marginea de jos; false daca imaginea nu e incarcata */
+  var im = IMG[name]; if (!im || !im.complete || !im.naturalWidth) return false;
+  ctx.drawImage(im, -w/2, -(h - 0.3), w, h); return true;
+}
 function shadow(w){ ctx.fillStyle = 'rgba(60,70,130,.28)'; ctx.beginPath(); ctx.ellipse(0.15, 0, w, w*0.28, 0, 0, 7); ctx.fill(); }
 function tri(x0,y0,x1,y1,x2,y2,c){ ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(x0,y0); ctx.lineTo(x1,y1); ctx.lineTo(x2,y2); ctx.closePath(); ctx.fill(); }
 
@@ -2918,6 +2928,7 @@ var SPR = {
       ctx.bezierCurveTo(x + w*0.5, y + h*0.7, x - w*0.5, y + h*0.7, x - w, y + h*0.35); ctx.closePath(); ctx.fill();
     }
     shadow(1.55);
+    if (sprite('log' + v, 3.2, 2.0)) return;
     if (v === 1){                                          /* stiva: trei jos, doi sus */
       var C = [[-0.78, -0.4, 0.4], [0.02, -0.38, 0.38], [0.8, -0.4, 0.4], [-0.38, -1.02, 0.36], [0.42, -1.04, 0.38]];
       for (i=0;i<5;i++) endFace(C[i][0], C[i][1], C[i][2], C[i][2]);
@@ -3231,11 +3242,14 @@ var SPR = {
   },
   pebble: function(o){
     shadow(0.62);
+    if (IMG.rock1 && IMG.rock1.complete && IMG.rock1.naturalWidth){ ctx.save(); ctx.translate(-0.15, 0); ctx.scale(0.42, 0.42); sprite('rock1', 2.8, 2.0); ctx.restore();
+      ctx.save(); ctx.translate(0.34, 0.02); ctx.scale(-0.27, 0.27); sprite('rock0', 2.8, 2.0); ctx.restore(); return; }
     boulder(-0.18, 0, 0.42, ((o && o.id) || 0) + 2); boulder(0.32, 0, 0.27, ((o && o.id) || 0) + 5);
   },
   rock: function(o){                                       /* bolovani rotunjiti, pe jumatate ingropati, cu caciula groasa de zapada */
     var id = (o && o.id) || 0, v = id % 3;
     shadow(1.2);
+    if (sprite('rock' + v, 2.8, 2.0)) return;
     if (v === 0) boulder(0, 0, 1.0, id);
     else if (v === 1){ boulder(0.28, 0, 0.88, id); boulder(-0.62, 0, 0.5, id + 3); }
     else { boulder(-0.5, 0, 0.62, id + 1); boulder(0.52, 0, 0.7, id + 4); boulder(0.02, 0, 0.42, id + 7); }
