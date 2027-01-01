@@ -206,7 +206,7 @@ button:disabled{opacity:.45;cursor:default}
   <button id="btnCam" class="mini" type="button" hidden>Cameră</button>
 
   <section class="panel" id="menu">
-    <h1>Derde<span>luș</span> <small id="ver">v1.10 · 31.12.2026</small></h1>
+    <h1>Derde<span>luș</span> <small id="ver">v1.11 · 01.01.2027</small></h1>
     <div class="tabs" role="tablist">
       <button class="seg" id="tabBtnPlay" type="button" role="tab" aria-controls="tabPlay">Joc</button>
       <button class="seg" id="tabBtnHelp" type="button" role="tab" aria-controls="tabHelp">Instrucțiuni</button>
@@ -679,6 +679,41 @@ function chirp(ac, t, d, f0, f1, vol, type){        /* tipat subtire: un ton cur
   g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.012, d*0.3)); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
   o.connect(g); g.connect(out(ac)); o.start(t); o.stop(t + d + 0.02);
 }
+function sayBoar(mode, vol){                          /* mistretul: sforait, atac (grohaituri + guitat), lovit */
+  var ac = audio(); if (!ac) return;
+  out(ac);
+  var t = ac.currentTime + 0.02, v = vol || 1, j = 0.94 + Math.random()*0.12, i;
+  if (mode === 'snore'){
+    for (i=0;i<2;i++){
+      vox(ac, t + i*1.5, {d:0.75, p:[[0, 62*j], [0.5, 78*j], [1, 66*j]], v:'o', vol:0.5*v, rasp:true, trem:24, tract:0.62, att:0.12});
+      puff(ac, t + i*1.5, 0.75, 260, 0.22*v);
+      puff(ac, t + i*1.5 + 0.85, 0.5, 900, 0.16*v);
+    }
+  } else if (mode === 'charge'){
+    for (i=0;i<3;i++){
+      vox(ac, t + i*0.15, {d:0.11, p:[[0, 105*j], [1, 88*j]], v:'o', vol:0.6*v, rasp:true, trem:45, tract:0.7});
+      puff(ac, t + i*0.15, 0.1, 420, 0.25*v);
+    }
+    vox(ac, t + 0.5, {d:0.6, p:[[0, 520*j], [0.25, 980*j], [0.7, 900*j], [1, 480*j]], v:'ie', vol:0.5*v, rasp:true, trem:38, tract:0.95});
+  } else {
+    vox(ac, t, {d:0.5, p:[[0, 120*j], [0.3, 150*j], [1, 80*j]], v:'oa', vol:0.65*v, rasp:true, trem:32, tract:0.68});
+    puff(ac, t, 0.45, 380, 0.28*v);
+  }
+}
+function sayAvalanche(vol){                          /* huruit lung care creste si se stinge, cu bufnituri de bolovani */
+  var ac = audio(); if (!ac) return;
+  out(ac);
+  var t = ac.currentTime + 0.02, v = vol || 1, i;
+  puff(ac, t, 2.0, 90, 0.9*v); puff(ac, t + 0.1, 1.7, 260, 0.5*v); puff(ac, t + 0.2, 1.3, 1400, 0.16*v);
+  for (i=0;i<5;i++) thud(ac, t + 0.35 + i*0.22 + Math.random()*0.08, (0.5 - i*0.07)*v);
+}
+function sayRock(vol){                               /* izbitura in stanca: trosnet sec, apoi bufnitura */
+  var ac = audio(); if (!ac) return;
+  out(ac);
+  var t = ac.currentTime + 0.02, v = vol || 1;
+  puff(ac, t, 0.05, 3200, 0.6*v); puff(ac, t + 0.01, 0.12, 900, 0.5*v); thud(ac, t + 0.02, 0.9*v);
+  puff(ac, t + 0.12, 0.35, 1800, 0.14*v);
+}
 function sayAnimal(kind, vol){
   var ac = audio(); if (!ac) return;
   out(ac);
@@ -739,11 +774,24 @@ function sayRazz(kind, vol, shape){
 }
 function razzDur(kind, sh){ return (sh === 1 ? 1.02 : 0.68)/(RAZZ[kind] || 1); }
 var MAPS = [
-  {name:'Derdelușul satului', lap:3200, seed:20261228, amp:[11.5,5.5], per:[140,53], hills:[[1300,90,14,0.75],[1800,35,6]], traps:0, nar:[[900,70],[2500,60]], bowl:[[400,300]], gorge:[[540,110]], aval:[[572,0],[628,1]], bush:[488,646,700]},
-  {name:'Serpentina',         lap:3600, seed:7781,     amp:[15,7], per:[105,41], hills:[[1450,90,14,0.75],[2000,45,7]], traps:5, nar:[[1000,80],[2800,70]]},
-  {name:'Dealul Mare',        lap:4000, seed:4242,     amp:[10.5,5.5], per:[160,61], hills:[[1400,60],[1800,100,15,0.75],[2900,50]], traps:4, nar:[[700,70],[2200,80],[3500,60]]},
-  {name:'Valea Capcanelor',   lap:3400, seed:9917,     amp:[14,7], per:[120,47], hills:[[1500,90,14,0.75],[2100,55]], traps:10, nar:[[1100,70],[2700,70]]}
+  {name:'Derdelușul satului', lap:3200, seed:20261228, amp:[11.5,5.5], per:[140,53], hills:[[1300,90,14,0.75],[1800,35,6]], traps:0, nar:[[900,70],[2500,60]], bowl:[[400,300,540,110],[2020,300],[2660,280,2760,90]]},
+  {name:'Serpentina',         lap:3600, seed:7781,     amp:[15,7], per:[105,41], hills:[[1450,90,14,0.75],[2000,45,7]], traps:5, nar:[[1000,80],[2800,70]], bowl:[[420,320,560,100],[2240,340],[3000,300,3090,100]]},
+  {name:'Dealul Mare',        lap:4000, seed:4242,     amp:[10.5,5.5], per:[160,61], hills:[[1400,60],[1800,100,15,0.75],[2900,50]], traps:4, nar:[[700,70],[2200,80],[3500,60]], bowl:[[300,230],[880,340,1010,110],[2390,330,2510,100]]},
+  {name:'Valea Capcanelor',   lap:3400, seed:9917,     amp:[14,7], per:[120,47], hills:[[1500,90,14,0.75],[2100,55]], traps:10, nar:[[1100,70],[2700,70]], bowl:[[380,340,520,120],[2350,180],[2870,280,2960,100]]}
 ];
+/* vaile in forma de caldare: bowl = [inceput, lungime, inceputul cheilor, lungimea cheilor] (ultimele doua lipsesc la vaile fara stanci).
+   Din ele se deduc: cheile (gorge), avalansele (aval: [z, 1 = cade cand te apropii]) si tufisurile (bush): unul inainte de stanci, unul la iesirea din chei, unul dupa. */
+MAPS.forEach(function(m){
+  m.gorge = []; m.aval = []; m.bush = [];
+  (m.bowl || []).forEach(function(b, bi){
+    if (b.length < 4){ m.bush.push(b[0] + b[1]*0.5); return; }
+    var ga = b[2], gl = b[3];
+    m.gorge.push([ga, gl]);
+    if (gl >= 105){ m.aval.push([Math.round(ga + gl*0.29), 0]); m.aval.push([Math.round(ga + gl*0.8), 1]); }
+    else m.aval.push([Math.round(ga + gl*0.5), (bi + 1) % 2]);
+    m.bush.push(ga - 52); m.bush.push(ga + gl - 4); m.bush.push(ga + gl + 50);
+  });
+});
 var mapIdx = 0, laps = 1, MAP = MAPS[0], LAP = MAP.lap, HILL_H = 9, HILL_OUT = 140;
 function smooth01(t){ t = clamp(t, 0, 1); return t*t*(3-2*t); }
 function wrapZ(m, z){ return ((z % m.lap) + m.lap) % m.lap; }
@@ -783,7 +831,7 @@ function bowlK(z){                                 /* 0 in afara caldarii, 1 in 
 }
 var GORGE_IN = 40, GORGE_F = 5, GORGE_ROCK = 13;
 function gorgeK(z){                                /* chei: 0 in afara, 1 unde peretii sunt verticali, de stanca */
-  var gs = MAP.gorge; if (!gs) return 0;
+  var gs = MAP.gorge; if (!gs || !gs.length) return 0;
   var zz = wrapZ(MAP, z), g = 0;
   for (var i=0;i<gs.length;i++){
     var a = gs[i][0], b = a + gs[i][1];
@@ -896,6 +944,11 @@ function buildTrack(){
       scenery.push({kind:'sign', z:zn+off, x:center(zn)-HW-1.3});
       scenery.push({kind:'sign', z:zn+off, x:center(zn)+HW+1.3});
     }
+    for (i=0;i<(MAP.gorge || []).length;i++){                /* semn si inainte de chei: acolo valea se ingusteaza */
+      var zg = MAP.gorge[i][0] - GORGE_IN - 70;
+      scenery.push({kind:'sign', z:zg+off, x:center(zg)-HW-1.3});
+      scenery.push({kind:'sign', z:zg+off, x:center(zg)+HW+1.3});
+    }
     for (i=0;i<hs.length;i++){
       var zs = hs[i][0] - 100;
       scenery.push({kind:'sign', z:zs+off, x:center(zs)-HW-1.3});
@@ -905,7 +958,7 @@ function buildTrack(){
     var r2 = rngMake(MAP.seed + 99);
     for (i=0;i<MAP.traps;i++){
       var tz = LAP*(i+1)/(MAP.traps+1) + (r2()-0.5)*70, tk = i % 2 ? 'slick' : 'drift', tl = tk === 'slick' ? 12 : 8,
-          to = (r2()*2-1)*(HW-2.6), bad = tz < 200 || tz > LAP-120 || nearHill(tz, tz+tl, 20, 20) || nearNar(tz, tz+tl);
+          to = (r2()*2-1)*(HW-2.6), bad = tz < 200 || tz > LAP-120 || nearHill(tz, tz+tl, 20, 20) || nearNar(tz, tz+tl) || gorgeK(tz) > 0 || gorgeK(tz+tl) > 0;
       for (j=0;j<lapIces.length;j++) if (tz+tl > lapIces[j].z-4 && tz < lapIces[j].z+lapIces[j].len+4) bad = true;
       if (bad) continue;
       lapTraps.push({kind:tk, z:tz, off:to, len:tl, w:4.6});
@@ -1806,7 +1859,7 @@ function stepRacer(r, steer, dt){
       /* lovitura dura: jumatate din sanie se strica si te rastorni (de-a dura, fugi dupa sanie, urci la loc) */
       var pre = r.v; r.boost = 0; hurt(r, 0.5); burst(r, 16);
       for (var rq=0;rq<8;rq++) particles.push({x:r.x, y:0.4 + Math.random()*0.8, z:r.z + 0.4, vx:(r.x > c ? -1 : 1)*(2 + Math.random()*6), vy:3 + Math.random()*5, life:0.7 + Math.random()*0.3, c:'#8a8496', sz:0.9});
-      r.crash = {t:0, dir:r.x > c ? -1 : 1, v0:pre*0.5}; r.stun = 2.4; r.vx = 0; emote(r, 'crash');
+      r.crash = {t:0, dir:r.x > c ? -1 : 1, v0:pre*0.5}; r.stun = 2.4; r.vx = 0; emote(r, 'crash'); if (nearVol(r) > 0) sayRock(nearVol(r));
       if (r === player){ shake = reduceMotion ? 0 : 0.5; toast('Stâncă! Răsturnare!'); }
     } else r.vx = 0;
   }
@@ -1954,13 +2007,15 @@ function buildCritters(){
 }
 function critSay(c){
   if (typeof sayAnimal !== 'function') return;
-  var d = Math.abs(c.z - player.z); if (d < 75) sayAnimal(c.kind, clamp(1 - d/85, 0.25, 1));
+  var d = Math.abs(c.z - player.z); if (d >= 75) return;
+  if (c.kind === 'boar') sayBoar(c.st === 'sleep' ? 'snore' : (c.charge ? 'charge' : 'hit'), clamp(1 - d/85, 0.25, 1));
+  else sayAnimal(c.kind, clamp(1 - d/85, 0.25, 1));
 }
 /* trantit in zapada, ca la omul de zapada */
 function avalStep(dt){                             /* avalansele care cad: pornesc cand jucatorul ajunge la 75 m */
   for (var i=0;i<obstacles.length;i++){
     var o = obstacles[i]; if (o.kind !== 'aval' || o.ph === 2) continue;
-    if (o.ph === 0){ if (player.z > o.z - 75 && player.z < o.z){ o.ph = 1; o.t = 0; if (!reduceMotion) shake = 0.3; toast('Avalanșă!'); } continue; }
+    if (o.ph === 0){ if (player.z > o.z - 75 && player.z < o.z){ o.ph = 1; o.t = 0; if (!reduceMotion) shake = 0.3; toast('Avalanșă!'); sayAvalanche(1); } continue; }
     o.t += dt; o.live = o.t > 0.75;
     var top = bowlY(o.x + o.side*50, o.z), wx = center(o.z) + o.side*bowlEdge(o.z);
     for (var q=0;q<3;q++) particles.push({x:wx - o.side*Math.random()*o.r*1.6, y:Math.random()*top*Math.max(0.15, 1 - o.t), z:o.z + (Math.random()-0.5)*5, vx:-o.side*(2 + Math.random()*5), vy:Math.random()*3, life:0.5 + Math.random()*0.4, sz:1.6});
@@ -2023,8 +2078,8 @@ function crittersStep(dt){
       else if (c.y > 0.8){ if (r.y < 0.5) continue; }
       else if (r.y > 0.4) continue;
       c.hit[r.id] = 1;
-      if (c.scare <= 0 || c.kind === 'bear' || c.kind === 'crow') critSay(c);
-      if (c.kind === 'boar'){ knockDown(r); if (r === player) toast('Mistrețul!'); c.scare = 1; if (c.st === 'sleep'){ c.st = 'go'; c.tired = true; c.dir = c.x >= r.x ? 1 : -1; } }
+      if (c.kind !== 'boar' && (c.scare <= 0 || c.kind === 'bear' || c.kind === 'crow')) critSay(c);
+      if (c.kind === 'boar'){ knockDown(r); if (r === player) toast('Mistrețul!'); c.scare = 1; c.charge = false; if (c.st === 'sleep'){ c.st = 'go'; c.dir = c.x >= r.x ? 1 : -1; } c.tired = true; critSay(c); }
       else if (c.kind === 'bear' || c.kind === 'crow'){ knockDown(r); if (r === player) toast(c.kind === 'bear' ? 'Ursul!' : 'Cioara!'); if (c.kind === 'bear') c.scare = 1; }
       else {
         c.scare = 1;
@@ -2371,7 +2426,7 @@ function burst(r, n){
 function update(dt){
   if (state === 'race') tips();
   if (state === 'race' && critters.length) crittersStep(dt);
-  if (state === 'race' && MAP.aval) avalStep(dt);
+  if (state === 'race' && MAP.aval.length) avalStep(dt);
   if (toastTimer > 0){ toastTimer -= dt; if (toastTimer <= 0) elToast.classList.remove('on'); }
   if (shake > 0) shake -= dt;
   if (state === 'launch'){
@@ -3274,7 +3329,7 @@ function render(){
     var p = proj(o.x, o.z); if (!p) continue;
     if (o.kind === 'arch' && p.dz < 5) continue;
     if (hiddenAt(p)) continue;
-    if (MAP.gorge && !o.def && o.kind !== 'aval' && behindRock(o)) continue;
+    if (MAP.gorge.length && !o.def && o.kind !== 'aval' && behindRock(o)) continue;
     var half = (o.kind === 'arch' || o.kind === 'ribbon' ? HW+1 : (o.kind === 'branch' ? o.len + 1 : (o.kind === 'aval' ? o.r + 3 : 4))) * p.s;
     if (p.x + half < -20 || p.x - half > W+20) continue;
     ctx.save();
@@ -3374,7 +3429,7 @@ function frame(t){
   if (state === 'done') cerTick(dt);
   requestAnimationFrame(frame);
 }
-window.__game = {get obs(){ return obstacles; }, get razz(){ return razzBuf ? razzBuf.duration : 0; }, get crit(){ return critters; }, get ices(){ return ices; }, get wind(){ return wind ? {on:wind.on, air:wind.air.g.gain.value, run:wind.run.g.gain.value, roar:wind.roar.g.gain.value} : null; }, emote:function(i,t){ emote(racers[i],t); }, get cer(){ return cer; }, cx:function(z){ return center(z); }, setTrack:function(a,b){ setTrack(a,b,false); }, get branches(){ return branches.map(function(b){ return [Math.round(b.z), +((b.x0+b.x1)/2).toFixed(1)]; }); }, get track(){ return {map:mapIdx, laps:laps, L:L, LAP:LAP, obs:obstacles.length, traps:traps.map(function(t){ return [t.kind, Math.round(t.z), +t.x.toFixed(1)]; }), hills:MAP.hills}; },get racers(){ return racers; }, get mp(){ return {mode:mode, phase:mpPhase, net:netState, peers:mpPeers().length, joined:joined, locked:locked, host:amHost()}; },get state(){ return state; }, get player(){ return player; }, toLaunch:toLaunch, push:push, knock:function(i,d){ knockOff(racers[i], d||1); }, jump:function(){ jump(player); }};
+window.__game = {gorges:function(){ return MAP.gorge; }, get obs(){ return obstacles; }, get razz(){ return razzBuf ? razzBuf.duration : 0; }, get crit(){ return critters; }, get ices(){ return ices; }, get wind(){ return wind ? {on:wind.on, air:wind.air.g.gain.value, run:wind.run.g.gain.value, roar:wind.roar.g.gain.value} : null; }, emote:function(i,t){ emote(racers[i],t); }, get cer(){ return cer; }, cx:function(z){ return center(z); }, setTrack:function(a,b){ setTrack(a,b,false); }, get branches(){ return branches.map(function(b){ return [Math.round(b.z), +((b.x0+b.x1)/2).toFixed(1)]; }); }, get track(){ return {map:mapIdx, laps:laps, L:L, LAP:LAP, obs:obstacles.length, traps:traps.map(function(t){ return [t.kind, Math.round(t.z), +t.x.toFixed(1)]; }), hills:MAP.hills}; },get racers(){ return racers; }, get mp(){ return {mode:mode, phase:mpPhase, net:netState, peers:mpPeers().length, joined:joined, locked:locked, host:amHost()}; },get state(){ return state; }, get player(){ return player; }, toLaunch:toLaunch, push:push, knock:function(i,d){ knockOff(racers[i], d||1); }, jump:function(){ jump(player); }};
 resetRace(); resize(); drawPortraits();
 requestAnimationFrame(frame);
 })();
