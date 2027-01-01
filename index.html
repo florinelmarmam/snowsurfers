@@ -1077,7 +1077,7 @@ function makeRacer(d, x){
    O stare = [ninsoare, ceata, nori, intuneric], fiecare intre 0 si 1. Cursa porneste cu o stare aleasa la intamplare
    si trece prin 1-3 schimbari, fiecare intinsa pe WX_LEN metri. Nu ninge in fiecare cursa.
    Efecte in cursa: ninsoarea scade aderenta si putin viteza maxima; ceata si ninsoarea scurteaza distanta la care se vad obstacolele (si pentru adversari). */
-var WX_P = {senin:[0,0,0,0], nori:[0,0,0.75,0.22], fulgi:[0.45,0.1,0.6,0.15], ninsoare:[1,0.35,0.95,0.38], ceata:[0,1,0.5,0.12], amurg:[0,0,0.25,0.5]};
+var WX_P = {senin:[0,0,0,0], nori:[0,0,0.75,0.22], fulgi:[0.45,0.1,0.6,0.15], ninsoare:[1,0.12,0.95,0.3], ceata:[0,1,0.55,0.05], amurg:[0,0,0.25,0.5]};
 var WX_SAY = {senin:'Se înseninează', nori:'Se înnorează', fulgi:'Începe să ningă', ninsoare:'Ninge des!', ceata:'Se lasă ceața', amurg:'Se întunecă'};
 var WX_LEN = 140, wxKeys = [{z:-1e9, k:'senin'}], wxI = 0, WX = [0.18, 0, 0, 0], WX_MENU = [0.18, 0, 0, 0];
 function wxBuild(){
@@ -1103,7 +1103,7 @@ function wxStep(){                                   /* vremea vazuta de jucator
   while (wxI + 1 < wxKeys.length && player.z >= wxKeys[wxI+1].z - WX_LEN){ wxI++; if (state === 'race' && !player.finished) toast(WX_SAY[wxKeys[wxI].k] + '.'); }
   var g = Math.max(WX[2]*0.8, WX[1], WX[0]*0.8);
   FOG[0] = 226 + (186-226)*g; FOG[1] = 190 + (192-190)*g; FOG[2] = 205 + (210-205)*g;
-  VIS = DRAW*(1 - 0.55*wxFog(WX));
+  VIS = DRAW*Math.max(0.22, 1 - 0.76*WX[1] - 0.3*WX[0]);      /* ceata deasa: se vede la circa 65 m; ninsoare deasa: la circa 190 m */
 }
 function clearRaceFx(){
   wxBuild();
@@ -2515,7 +2515,7 @@ function resize(){
   cv.width = Math.round(W*DPR); cv.height = Math.round(H*DPR);
   F0 = 0.9*H; F = F0; HOR = 0.3*H;
   flakes = [];
-  for (var i=0;i<(reduceMotion?0:240);i++) flakes.push({x:Math.random()*W, y:Math.random()*H, s:0.6+Math.random()*1.6});
+  for (var i=0;i<(reduceMotion?0:420);i++) flakes.push({x:Math.random()*W, y:Math.random()*H, s:0.6+Math.random()*1.6});
 }
 (function(){
   var r = rngMake(77);
@@ -3415,15 +3415,26 @@ function render(){
     ctx.globalAlpha = clamp(q.life*2, 0, 1); ctx.fillStyle = q.c || '#ffffff';
     ctx.beginPath(); ctx.arc(pp.x, pp.y, Math.max(1.2, 0.13*pp.s)*(q.sz || 1), 0, 7); ctx.fill();
   }
+  if (WX[1] > 0.01){                                          /* ceata: val laptos peste tot, des la orizont, mai subtire langa sanie, cu fuioare care trec */
+    var fc = Math.round(FOG[0]) + ',' + Math.round(FOG[1]) + ',' + Math.round(FOG[2]), fg = ctx.createLinearGradient(0, HOR - H*0.05, 0, H);
+    fg.addColorStop(0, 'rgba(' + fc + ',' + (0.92*WX[1]).toFixed(3) + ')'); fg.addColorStop(0.22, 'rgba(' + fc + ',' + (0.62*WX[1]).toFixed(3) + ')'); fg.addColorStop(0.5, 'rgba(' + fc + ',' + (0.24*WX[1]).toFixed(3) + ')'); fg.addColorStop(1, 'rgba(' + fc + ',' + (0.08*WX[1]).toFixed(3) + ')');
+    ctx.fillStyle = 'rgba(' + fc + ',' + (0.92*WX[1]).toFixed(3) + ')'; ctx.fillRect(-20, -20, W+40, HOR - H*0.05 + 21);
+    ctx.fillStyle = fg; ctx.fillRect(-20, HOR - H*0.05, W+40, H);
+    ctx.fillStyle = 'rgba(255,255,255,' + (0.16*WX[1]).toFixed(3) + ')';
+    for (i=0;i<5;i++){ var bw = W*(0.5 + 0.3*hash2(i, 71)), bx = ((hash2(i, 72)*2 + clock*0.02*(1 + i % 2)) % 2 - 0.5)*W, by = HOR + H*(0.02 + 0.045*i);
+      ctx.beginPath(); ctx.ellipse(bx, by, bw, H*(0.018 + 0.006*i), 0, 0, 7); ctx.fill(); }
+  }
+  if (WX[0] > 0.3){ ctx.fillStyle = 'rgba(236,240,250,' + (0.14*(WX[0] - 0.3)/0.7).toFixed(3) + ')'; ctx.fillRect(-20, -20, W+40, H+40); }   /* ninsoare deasa: aerul se albeste putin */
   if (WX[3] > 0.01){ ctx.fillStyle = 'rgba(12,16,46,' + (0.52*WX[3]).toFixed(3) + ')'; ctx.fillRect(-20, -20, W+40, H+40); }   /* se intuneca */
   ctx.globalAlpha = 0.8; ctx.fillStyle = '#ffffff';
-  var sp = state === 'race' ? player.v : 4, nfl = Math.min(flakes.length, Math.round(WX[0]*240));
+  var sp = state === 'race' ? player.v : 4, nfl = Math.min(flakes.length, Math.round(WX[0]*420)), big = 1 + 1.3*WX[0], wind = 0.3 + 2.2*WX[0];
   for (i=0;i<nfl;i++){
     var f = flakes[i];
-    var dx = (f.x - W/2)/W, dy = (f.y - HOR)/H;
-    f.x += dx*sp*0.5*f.s + 0.3; f.y += (0.8 + dy*sp*0.6)*f.s;
-    if (f.y > H || f.x < 0 || f.x > W){ f.x = W*(0.15 + Math.random()*0.7); f.y = Math.random()*H*0.55; }
-    ctx.fillRect(f.x, f.y, f.s*1.3, f.s*1.3 + sp*0.08*f.s);
+    var dx = (f.x - W/2)/W, dy = (f.y - HOR)/H, fs = f.s*(i % 7 === 0 ? 2.2 : 1)*big;      /* la ninsoare deasa fulgii sunt mai mari, iar vantul ii duce pieziș */
+    f.x += dx*sp*0.5*f.s + wind*f.s; f.y += (0.8 + dy*sp*0.6)*f.s*(1 + 0.6*WX[0]);
+    if (f.y > H || f.x < -10 || f.x > W + 10){ f.x = W*(-0.1 + Math.random()*1.0); f.y = Math.random()*H*0.55; }
+    if (fs > 3){ ctx.beginPath(); ctx.arc(f.x, f.y, fs*0.62, 0, 7); ctx.fill(); }
+    else ctx.fillRect(f.x, f.y, fs*1.3, fs*1.3 + sp*0.08*f.s);
   }
   ctx.globalAlpha = 1;
   if (player.thr && !reduceMotion && state === 'race'){   /* avant: dungi rare, calde */
