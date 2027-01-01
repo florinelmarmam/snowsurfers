@@ -128,16 +128,46 @@ ol li span:last-child{margin-left:auto}
 #knob{position:absolute;left:50%;top:50%;width:60px;height:60px;margin:-30px 0 0 -30px;border-radius:50%;
   background:var(--ember);box-shadow:0 4px 0 #a83f12;pointer-events:none}
 .tabs{display:flex;gap:8px}
-#gtRow{display:flex;gap:8px;margin-bottom:10px}
-.gt{flex:1;display:flex;align-items:center;gap:8px;text-align:left;padding:9px 10px;border-radius:14px;border:2px solid transparent;color:#fff;font-family:var(--font-body);cursor:pointer;opacity:.62;min-width:0}
-.gt svg{width:34px;height:34px;flex:none}
-.gt span{display:flex;flex-direction:column;min-width:0}
-.gt b{font-family:var(--font-display);font-size:16px;font-weight:800;line-height:1.1}
-.gt small{font-size:11px;line-height:1.2;opacity:.9}
+/* meniul are doua ecrane: acasa (titlu, versiune, cele doua feluri de cursa) si reglajele cursei, compacte, cat un ecran de telefon */
+#gtRow{display:flex;flex-direction:column;gap:12px;width:min(100%,420px)}
+.gt{display:flex;align-items:center;gap:14px;text-align:left;padding:16px 16px;border-radius:18px;border:0;color:#fff;font-family:var(--font-body);cursor:pointer;box-shadow:0 6px 0 rgba(0,0,0,.3)}
+.gt:active{transform:translateY(3px);box-shadow:0 3px 0 rgba(0,0,0,.3)}
+.gt svg{width:52px;height:52px;flex:none}
+.gt span{display:flex;flex-direction:column;gap:4px;min-width:0}
+.gt b{font-family:var(--font-display);font-size:24px;font-weight:800;line-height:1}
+.gt small{font-size:13.5px;line-height:1.3;opacity:.95}
 #gtRace{background:linear-gradient(135deg,#f26a2e,#c9431a)}
 #gtSurv{background:linear-gradient(135deg,#23a06b,#14705a)}
-.gt[aria-checked="true"]{opacity:1;border-color:#fff;box-shadow:0 4px 0 rgba(0,0,0,.28)}
-.gt:disabled{opacity:.3;cursor:default}
+#menu.home{top:0;justify-content:center;gap:22px;background:linear-gradient(to top,rgba(20,26,51,.9) 0%,rgba(20,26,51,.55) 100%)}
+#menu.home h1{font-size:clamp(52px,16vw,84px)}
+#menu.home #ver{display:block;margin:12px 0 0 2px;font-size:14px}
+#menu.home > :not(h1):not(#tabPlay), #menu.home #tabPlay > :not(#gtRow){display:none}
+#menu:not(.home) h1, #menu:not(.home) #gtRow{display:none}
+#menu:not(.help) #mainTabs{display:none}
+#menu.help #menuHead{display:none}
+#menuHead{display:flex;align-items:center;gap:8px;width:min(100%,420px)}
+#menuHead b{font-family:var(--font-display);font-weight:800;font-size:24px;letter-spacing:-.02em}
+#menuHead b span{color:var(--ember)}
+#gtTag{font-style:normal;font-size:12.5px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;padding:4px 9px;border-radius:999px;color:#fff;background:#c9431a}
+#gtTag.surv{background:#14705a}
+#menu:not(.home) #btnHome{padding:3px 12px 5px;font-size:22px;line-height:1;background:rgba(238,243,251,.16)}
+#menu:not(.home){gap:8px;padding:14px 16px 16px}
+#menu:not(.home) #tabPlay{gap:7px}
+#menu:not(.home) .seg{padding:6px 11px;font-size:13.5px}
+#modeRow{width:min(100%,420px);gap:5px}
+#menu:not(.home) #modeRow .seg{white-space:nowrap;padding:6px 8px;font-size:13px}
+#btnHelp{margin-left:auto}
+#menu:not(.home) #trackBox{gap:5px}
+#menu:not(.home) #mapSketch{height:58px}
+#menu:not(.home) #mapInfo{font-size:12px;line-height:1.25}
+#menu:not(.home) .row{gap:6px}
+#menu:not(.home) #pickLabel{display:none}
+#menu:not(.home) .pick{padding:3px 2px 5px;font-size:13px}
+#menu:not(.home) .pick canvas{width:46px;height:52px}
+#menu:not(.home) #charTag{font-size:12.5px;line-height:1.3;min-height:2.6em}
+#menu:not(.home) #stats{font-size:12px;gap:2px 16px}
+#menu:not(.home) #stats i{width:8px;height:8px}
+#menu:not(.home) #btnStart{padding-top:11px;padding-bottom:11px}
 #menu.help{background:rgba(20,26,51,.9);padding-top:28px;top:0}
 .tabpane{display:flex;flex-direction:column;align-items:flex-start;gap:14px;width:100%}
 .tabpane[hidden]{display:none}
@@ -224,7 +254,11 @@ button:disabled{opacity:.45;cursor:default}
 
   <section class="panel" id="menu">
     <h1>Derde<span>luș</span> <small id="ver">v1.14 · 01.01.2027</small></h1>
-    <div class="tabs" role="tablist">
+    <div id="menuHead">
+      <button class="seg" id="btnHome" type="button" aria-label="Înapoi la alegerea felului de cursă">‹</button>
+      <b>Derde<span>luș</span></b><em id="gtTag"></em>
+    </div>
+    <div class="tabs" id="mainTabs" role="tablist">
       <button class="seg" id="tabBtnPlay" type="button" role="tab" aria-controls="tabPlay">Joc</button>
       <button class="seg" id="tabBtnHelp" type="button" role="tab" aria-controls="tabHelp">Instrucțiuni</button>
     </div>
@@ -232,16 +266,17 @@ button:disabled{opacity:.45;cursor:default}
       <div id="gtRow" role="radiogroup" aria-label="Fel de cursă">
         <button class="gt" id="gtRace" type="button" role="radio">
           <svg viewBox="0 0 40 40" aria-hidden="true"><rect x="7" y="4" width="3" height="33" rx="1.5" fill="#fff"/><path d="M10 6h24l-5 8 5 8H10z" fill="#fff"/><path d="M10 6h6v5.3h-6zM22 6h6v5.3h-6zM16 11.3h6v5.4h-6zM28 11.3h3.3l-2.3 3.7 1 1.7h-2zM10 16.7h6V22h-6zM22 16.7h6V22h-6z" fill="#141a33"/></svg>
-          <span><b>Întrecere</b><small>Cursă cu linie de sosire</small></span>
+          <span><b>Întrecere</b><small>Cursă cu linie de sosire: câștigă cine ajunge primul. Singur, contra a trei adversari, sau cu prietenii.</small></span>
         </button>
         <button class="gt" id="gtSurv" type="button" role="radio">
           <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 35C8 26 4 20 4 13.5 4 8.6 7.8 5 12.3 5c3 0 5.8 1.6 7.7 4.4C21.900 6.600 24.700 5 27.700 5 32.200 5 36 8.600 36 13.500 36 20 32 26 20 35z" fill="#fff"/><circle cx="26" cy="27" r="9" fill="#ffc52e" stroke="#141a33" stroke-width="2"/><circle cx="26" cy="27" r="4.5" fill="none" stroke="#b9790a" stroke-width="2"/></svg>
-          <span><b>Supraviețuire</b><small>Fără sosire: bani, hrană, reparații</small></span>
+          <span><b>Supraviețuire</b><small>Cursă fără sosire: sania se strică, o repari cu bani și hrană adunate de pe traseu. Câștigă cine rezistă cel mai mult.</small></span>
         </button>
       </div>
-      <div class="tabs" role="radiogroup" aria-label="Mod de joc">
+      <div class="tabs" id="modeRow" role="radiogroup" aria-label="Mod de joc">
         <button class="seg" id="modeSingle" type="button" role="radio">Un jucător</button>
         <button class="seg" id="modeMulti" type="button" role="radio">Mai mulți jucători</button>
+        <button class="seg" id="btnHelp" type="button">Instrucțiuni</button>
       </div>
       <div class="tabpane" id="trackBox">
         <div class="row" id="mapRow">
@@ -1229,8 +1264,16 @@ function sayCoin(g){                               /* clinchet scurt de moneda *
   gn.gain.setValueAtTime(0.0001, t); gn.gain.exponentialRampToValueAtTime(0.16, t + 0.008); gn.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
   o.connect(gn); o2.connect(gn); gn.connect(out(ac)); o.start(t); o2.start(t); o.stop(t + 0.3); o2.stop(t + 0.3);
 }
+var menuHome = true;
+function homeUi(){                                 /* primul ecran: doar titlul, versiunea si cele doua feluri de cursa */
+  elMenu.classList.toggle('home', menuHome);
+  $('gtTag').textContent = gtype === 'surv' ? 'Supraviețuire' : 'Întrecere'; $('gtTag').classList.toggle('surv', gtype === 'surv');
+  $('modeMulti').disabled = gtype === 'surv';       /* Supravietuirea e deocamdata doar la un jucator */
+  if (!menuHome){ mpUi(); drawPortraits(); }          /* schita traseului si portretele se deseneaza abia cand ecranul e vizibil */
+}
 function setGtype(v){
   if (state !== 'menu') return;
+  if (v === 'surv' && mode !== 'single') setMode('single');
   gtype = v; try { localStorage.setItem('derdelus.gtype', v); } catch(e){}
   setTrack(mapIdx, surv() ? SURV_LAPS : lapsSel, false);
 }
@@ -1681,7 +1724,7 @@ function netInit(){
   else netMock();
 }
 function drawSketch(){
-  var c = $('mapSketch'), w = c.clientWidth, h = 104; if (!w) return;
+  var c = $('mapSketch'), w = c.clientWidth, h = c.clientHeight || 104; if (!w) return;
   var dpr = Math.min(window.devicePixelRatio || 1, 2), g = c.getContext('2d'), amp = MAP.amp[0] + MAP.amp[1];
   c.width = Math.round(w*dpr); c.height = Math.round(h*dpr); g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,w,h);
   /* circuit inchis: startul si sosirea sunt aceeasi poarta, jos la mijloc; curbele pistei onduleaza ovalul */
@@ -1713,7 +1756,6 @@ function drawSketch(){
 var lapBtns = [], diffBtns = [];
 function trackUi(){
   var canEdit = mode === 'single' || (joined && amHost());
-  $('gtSurv').disabled = mode !== 'single';                /* Supravietuirea e deocamdata doar la un jucator */
   $('gtRace').setAttribute('aria-checked', surv() ? 'false' : 'true'); $('gtSurv').setAttribute('aria-checked', surv() ? 'true' : 'false');
   $('trackBox').hidden = mode === 'multi' && !joined;
   if ($('trackBox').hidden) return;
@@ -1794,8 +1836,10 @@ function setMode(v){
   if (v === 'multi') netInit();
   lastSent = ''; sendPresence(); mpUi();
 }
-$('gtRace').addEventListener('click', function(){ setGtype('race'); });
-$('gtSurv').addEventListener('click', function(){ setGtype('surv'); });
+$('gtRace').addEventListener('click', function(){ setGtype('race'); menuHome = false; homeUi(); });
+$('gtSurv').addEventListener('click', function(){ setGtype('surv'); menuHome = false; homeUi(); });
+$('btnHome').addEventListener('click', function(){ if (state !== 'menu') return; if (mode === 'multi') setMode('single'); menuHome = true; homeUi(); });
+$('btnHelp').addEventListener('click', function(){ $('tabBtnHelp').click(); });
 $('modeSingle').addEventListener('click', function(){ setMode('single'); });
 $('modeMulti').addEventListener('click', function(){ setMode('multi'); });
 $('nick').value = nick;
@@ -1906,7 +1950,7 @@ function tabs(pairs, active){
 var MAIN_TABS = [['tabBtnPlay','tabPlay'],['tabBtnHelp','tabHelp']], DEV_TABS = [['devBtnPhone','devPhone'],['devBtnPc','devPc']];
 MAIN_TABS.forEach(function(pr){ $(pr[0]).addEventListener('click', function(){ tabs(MAIN_TABS, pr[0]); elMenu.classList.toggle('help', pr[0] === 'tabBtnHelp'); if (pr[0] === 'tabBtnPlay') drawPortraits(); }); });
 DEV_TABS.forEach(function(pr){ $(pr[0]).addEventListener('click', function(){ tabs(DEV_TABS, pr[0]); }); });
-tabs(MAIN_TABS, 'tabBtnPlay');
+tabs(MAIN_TABS, 'tabBtnPlay'); homeUi();
 tabs(DEV_TABS, (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ? 'devBtnPhone' : 'devBtnPc');
 var picks = [];
 function drawPortraits(){
