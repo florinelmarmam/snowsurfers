@@ -948,7 +948,7 @@ function buildTrack(){
     var G = bowlGeo(o.z); if (!G || o.kind === 'mound' || o.kind === 'arch' || o.kind === 'branch') return;
     var dd = o.x - center(o.z), b = hwAt(o.z);
     if (Math.abs(dd) >= b - 0.5) o.x += (dd < 0 ? -1 : 1)*(G.k*(G.f + G.w - b) + 0.8*G.g);
-    if (G.g > 0.25 && Math.abs(o.x - center(o.z)) > G.f + G.w + 2.4) o.gone = true;       /* in spatele stancii: nu se vede de jos */
+    if (G.g > 0.2 && Math.abs(dd) >= b - 0.5) o.gone = true;       /* in chei decorul de pe margine dispare: brazii de pe creasta se deseneaza odata cu stanca */
   });
   scenery = scenery.filter(function(o){ return !o.gone; });
   L = LAP*laps;
@@ -2415,7 +2415,10 @@ function quad(z0, z1, xl0, xr0, xl1, xr1, fill){
 }
 
 var WALL_L = [255,214,196], WALL_D = [138,158,216], RIM = [255,255,255];
-var ROCK_L = [[150,132,138],[136,120,128]], ROCK_D = [[96,94,124],[84,82,112]];
+var ROCK_L = [[176,150,150],[120,100,112]], ROCK_D = [[118,114,150],[70,68,100]], RB = 5;
+function rockD(zi, b, sd){ return b === 0 ? 0 : 0.5*b + 1.1*hash2(zi, b*7 + sd*3) + 0.7*(1 + Math.sin(zi*0.37 + b*1.7 + sd)); }    /* cat e retrasa treapta b fata de piciorul peretelui */
+function rockF(zi, b, sd){ return b === 0 ? 0 : (b === RB ? 1 : (b + 0.55*(hash2(zi, b*11 + sd) - 0.5))/RB); }                    /* la ce fractie din inaltime incepe treapta b */
+function rockJ(zi, sd){ return 3*(hash2(zi, 11*sd) - 0.5) + 1.5*Math.sin(zi*0.23 + sd); }                                         /* creasta neregulata */
 function bowlSeg(z, z1, c0, c1, A, B, t, even){     /* o felie de caldare: platou, stanca, perete de zapada in fasii, fund */
   A = A || {k:0, g:0, f:hwAt(z), w:BOWL_W, h:0, rock:0}; B = B || {k:0, g:0, f:hwAt(z1), w:BOWL_W, h:0, rock:0};
   var d0 = Math.max(0.7, z - camZ), d1 = z1 - camZ; if (d1 < 0.7) return;
@@ -2430,21 +2433,30 @@ function bowlSeg(z, z1, c0, c1, A, B, t, even){     /* o felie de caldare: plato
   for (side=-1; side<=1; side+=2){
     var e0 = c0 + side*(A.f + A.w), e1 = c1 + side*(B.f + B.w), T0 = A.h + A.rock, T1 = B.h + B.rock;
     if (g0 - T0 > 0.3 && g1 - T1 > 0.3) strip(e0, e1, e0 + side*60, e1 + side*60, T0, T1, T0, T1, mix(OFFSNOW, FOG, t));   /* platoul se vede doar de deasupra */
-    if (A.rock > 0.05 || B.rock > 0.05){                    /* peretele vertical de stanca: muchie zimtata, straturi ondulate, crapaturi, zapada pe muchie */
-      var hv = hash2(zi, 13*side), rb = side < 0 ? ROCK_L : ROCK_D, rc = [rb[0][0] + (rb[1][0]-rb[0][0])*hv, rb[0][1] + (rb[1][1]-rb[0][1])*hv, rb[0][2] + (rb[1][2]-rb[0][2])*hv];
-      var dk = [rc[0]*0.7, rc[1]*0.7, rc[2]*0.76];
-      T0 += A.g*2.2*(hash2(zi, 11*side) - 0.5); T1 += B.g*2.2*(hash2(zi + 1, 11*side) - 0.5);
-      var R0 = T0 - A.h, R1 = T1 - B.h;
-      strip(e0, e1, e0, e1, A.h, B.h, T0, T1, mix(rc, FOG, t));
-      for (q=0;q<3;q++){
-        var u0 = 0.2 + 0.27*q + 0.07*Math.sin(zi*0.55 + q*2.1 + side), u1 = 0.2 + 0.27*q + 0.07*Math.sin((zi + 1)*0.55 + q*2.1 + side), th = 0.02 + 0.02*hash2(zi, q + 3);
-        strip(e0, e1, e0, e1, A.h + R0*u0, B.h + R1*u1, A.h + R0*(u0 + th), B.h + R1*(u1 + th), mix(dk, FOG, t));
+    if (A.rock > 0.05 || B.rock > 0.05){
+      /* stanca: RB trepte suprapuse, fiecare retrasa fata de cea de sub ea; fetele sunt luminate dupa cum sunt intoarse, pe praguri sta zapada */
+      var rb = side < 0 ? ROCK_L : ROCK_D, b, D0 = [], D1 = [], Y0 = [], Y1 = [];
+      for (b=0; b<=RB; b++){
+        D0[b] = rockD(zi, b, side)*A.g; D1[b] = rockD(zi + 1, b, side)*B.g;
+        Y0[b] = A.h + (A.rock + A.g*rockJ(zi, side))*rockF(zi, b, side); Y1[b] = B.h + (B.rock + B.g*rockJ(zi + 1, side))*rockF(zi + 1, b, side);
       }
-      if (hash2(zi, 17*side) < 0.45){ var cu = 0.15 + 0.5*hash2(zi, 19*side), em = e0 + (e1 - e0)*0.12, hm = A.h + (B.h - A.h)*0.12, Rm = R0 + (R1 - R0)*0.12;   /* crapatura verticala */
-        strip(e0, em, e0, em, A.h + R0*cu, hm + Rm*cu, A.h + R0*(cu + 0.4), hm + Rm*(cu + 0.4), mix(dk, FOG, t)); }
-      if (hash2(zi, 5*side) < 0.3){ var lu = 0.3 + 0.5*hash2(zi, 9*side);      /* prag cu zapada */
-        strip(e0, e1, e0, e1, A.h + R0*lu, B.h + R1*lu, A.h + R0*lu + 0.3, B.h + R1*lu + 0.3, mix(RIM, FOG, t)); }
-      strip(e0, e1, e0, e1, T0 - Math.min(0.6, A.rock*0.2), T1 - Math.min(0.6, B.rock*0.2), T0, T1, mix(RIM, FOG, t));
+      T0 = Y0[RB]; T1 = Y1[RB];
+      if (A.g > 0.6 && hash2(zi, 23*side) < 0.55){              /* brad pe creasta, in spatele muchiei: stanca ii acopera baza */
+        var fx = e0 + side*(D0[RB-1] + 2.2 + 2*hash2(zi, 29*side)), fs = s0, fh = 5 + 4*hash2(zi, 31*side);
+        ctx.save(); ctx.globalAlpha = clamp((DRAW - d0)/70, 0, 1); ctx.translate(W/2 + (fx - camX)*fs, HOR + (g0 - T0 + 1.2)*fs); ctx.scale(fs, fs); SPR.fir({h:fh}); ctx.restore();
+      }
+      for (b=RB-1; b>=0; b--){
+        var xa0 = e0 + side*D0[b], xa1 = e1 + side*D1[b], turn = clamp((D1[b] - D0[b])*0.16, -0.2, 0.2), lum = 0.74 + 0.26*b/RB + turn + 0.1*(hash2(zi, b*5 + side) - 0.5);
+        var cA = [rb[0][0]*lum, rb[0][1]*lum, rb[0][2]*lum], cB = [cA[0]*0.92, cA[1]*0.92, cA[2]*0.95];
+        if (b > 0) strip(e0 + side*D0[b-1], e1 + side*D1[b-1], xa0, xa1, Y0[b], Y1[b], Y0[b], Y1[b], mix([rb[1][0]*0.6, rb[1][1]*0.6, rb[1][2]*0.66], FOG, t));   /* dedesubtul pragului */
+        ctx.fillStyle = mix(cA, FOG, t); ctx.beginPath();       /* fata treptei, din doua triunghiuri cu nuante diferite */
+        ctx.moveTo(W/2 + (xa0-camX)*s0, HOR + (g0-Y0[b])*s0 + 0.6); ctx.lineTo(W/2 + (xa0-camX)*s0, HOR + (g0-Y0[b+1])*s0 - 0.6); ctx.lineTo(W/2 + (xa1-camX)*s1, HOR + (g1-Y1[b+1])*s1 - 0.6); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = mix(cB, FOG, t); ctx.beginPath();
+        ctx.moveTo(W/2 + (xa0-camX)*s0, HOR + (g0-Y0[b])*s0 + 0.6); ctx.lineTo(W/2 + (xa1-camX)*s1, HOR + (g1-Y1[b+1])*s1 - 0.6); ctx.lineTo(W/2 + (xa1-camX)*s1, HOR + (g1-Y1[b])*s1 + 0.6); ctx.closePath(); ctx.fill();
+        if (b > 0 && D0[b] - D0[b-1] > 0.45*A.g){ var sn = Math.min(0.55, 0.3 + 0.25*(D0[b] - D0[b-1]));     /* zapada adunata pe prag */
+          strip(xa0, xa1, xa0, xa1, Y0[b], Y1[b], Y0[b] + sn*A.g, Y1[b] + sn*B.g, mix(RIM, FOG, t)); }
+      }
+      strip(e0 + side*D0[RB-1], e1 + side*D1[RB-1], e0 + side*D0[RB-1], e1 + side*D1[RB-1], T0 - 0.55*A.g, T1 - 0.55*B.g, T0 + 0.25*A.g, T1 + 0.25*B.g, mix(RIM, FOG, t));   /* caciula de zapada de pe creasta */
     }
     for (j=N-1; j>=0; j--){
       var ta = j/N, tb = (j+1)/N, sh = 0.25 + 0.75*(ta + tb)/2, base = side < 0 ? WALL_L : WALL_D, flat = even ? SNOW_A : SNOW_B;
@@ -2459,7 +2471,7 @@ function bowlSeg(z, z1, c0, c1, A, B, t, even){     /* o felie de caldare: plato
   strip(c0 - A.f, c1 - B.f, c0 + A.f, c1 + B.f, 0, 0, 0, 0, mix(even ? SNOW_A : SNOW_B, FOG, t));
 }
 function behindRock(o){                            /* decorul de pe margine, ascuns de un perete de stanca aflat intre camera si el */
-  if (Math.abs(o.x - center(o.z)) < hwAt(o.z) + 0.2 || bowlY(o.x, o.z) > 6) return false;
+  if (Math.abs(o.x - center(o.z)) < hwAt(o.z) + 0.2) return false;
   for (var zs = Math.max(camZ + 4, Math.ceil(camZ/12)*12); zs < o.z - 2; zs += 12){
     var G = bowlGeo(zs); if (!G || G.g < 0.5) continue;
     var xl = camX + (o.x - camX)*(zs - camZ)/(o.z - camZ);
@@ -2624,14 +2636,14 @@ var SPR = {
     if (gr > 0){
       ctx.scale(1, gr);
       ctx.fillStyle = 'rgba(60,70,130,.25)'; ctx.beginPath(); ctx.ellipse(0, 0.05, w*1.05, 0.5, 0, 0, 7); ctx.fill();
-      ctx.fillStyle = '#c3d0ee'; ctx.beginPath(); ctx.moveTo(-w, 0); ctx.lineTo(-w*0.7, -0.9); ctx.lineTo(-w*0.35, -1.3); ctx.lineTo(-w*0.05, -2.3); ctx.lineTo(w*0.3, -2.0); ctx.lineTo(w*0.55, -3.1); ctx.lineTo(w, -4.6); ctx.lineTo(w, 0); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#c3d0ee'; ctx.beginPath(); ctx.moveTo(-w, 0); ctx.lineTo(-w*0.7, -0.9); ctx.lineTo(-w*0.35, -1.3); ctx.lineTo(-w*0.05, -2.3); ctx.lineTo(w*0.3, -2.0); ctx.lineTo(w*0.55, -3.3); ctx.lineTo(w*0.8, -3.0); ctx.lineTo(w + 0.3, -1.8); ctx.lineTo(w + 0.9, 0); ctx.closePath(); ctx.fill();
       ctx.save(); ctx.translate(-w*0.1, -1.2); ctx.rotate(-0.6);                       /* trunchi rupt, cu crengi */
       ctx.fillStyle = '#5b3a26'; ctx.fillRect(-0.22, -2.6, 0.44, 2.9); ctx.fillStyle = '#e6c79a'; ctx.beginPath(); ctx.ellipse(0, -2.6, 0.22, 0.1, 0, 0, 7); ctx.fill();
       ctx.strokeStyle = '#5b3a26'; ctx.lineWidth = 0.1; ctx.lineCap = 'round';
       for (q=0;q<3;q++){ ctx.beginPath(); ctx.moveTo(0, -0.8 - q*0.6); ctx.lineTo((q % 2 ? -1 : 1)*0.8, -1.3 - q*0.6); ctx.stroke(); }
       ctx.fillStyle = '#1f5a4a'; tri(0.2, -1.4, 1.3, -1.5, 0.8, -2.2, '#1f5a4a');
       ctx.restore();
-      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(-w*0.9, 0); ctx.lineTo(-w*0.55, -0.8); ctx.lineTo(-w*0.15, -1.1); ctx.lineTo(w*0.15, -1.9); ctx.lineTo(w*0.5, -1.7); ctx.lineTo(w*0.8, -2.8); ctx.lineTo(w, -3.9); ctx.lineTo(w, 0); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(-w*0.9, 0); ctx.lineTo(-w*0.55, -0.8); ctx.lineTo(-w*0.15, -1.1); ctx.lineTo(w*0.15, -1.9); ctx.lineTo(w*0.5, -1.7); ctx.lineTo(w*0.75, -2.6); ctx.lineTo(w + 0.2, -1.5); ctx.lineTo(w + 0.7, 0); ctx.closePath(); ctx.fill();
       for (q=0;q<4;q++){                                    /* bolovani prinsi in zapada */
         var bx = -w*0.75 + q*w*0.48, by = -0.25 - (q % 2)*0.7 - q*0.25, bs = 0.5 + 0.18*((q*7) % 3);
         ctx.fillStyle = '#6a6788'; ctx.beginPath(); ctx.moveTo(bx - bs, by + bs*0.5); ctx.lineTo(bx - bs*0.5, by - bs*0.7); ctx.lineTo(bx + bs*0.4, by - bs*0.85); ctx.lineTo(bx + bs, by + bs*0.5); ctx.closePath(); ctx.fill();
