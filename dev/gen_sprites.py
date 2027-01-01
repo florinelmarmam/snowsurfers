@@ -252,6 +252,31 @@ def cabin():
     S.add(_ell((0, -0.1, 0.8), (3.6, 0.35, 2.4)), 2, rough=0.05)
     return S
 
+def render_cliff(path, N=256):
+    """textura de perete de stanca, in tonuri de gri in jurul mijlocului (jocul o suprapune peste culoarea peretelui): lespezi colturoase la doua scari,
+       fiecare intoarsa altfel fata de lumina, crapaturi subtiri, praguri si suprafata zgrunturoasa. Se repeta fara cusatura pe orizontala."""
+    SSc = 3; M = N*SSc; u = ((np.arange(M) + 0.5)/M).astype(np.float32); U, V = np.meshgrid(u, u)
+    tl = lambda f: f(U, V)*(1 - U) + f(U - 1, V)*U
+    wx = 0.05*(tl(lambda U, V: fbm(np.stack([U*5, V*5, U*0 + 1], -1), 4)) - 0.5); wy = 0.05*(tl(lambda U, V: fbm(np.stack([U*5, V*5, U*0 + 9], -1), 4)) - 0.5)
+    def cells(K, seed, vs):
+        rs = np.random.RandomState(seed); pts = rs.rand(K, 2).astype(np.float32); tilt = rs.randn(K, 2).astype(np.float32); lvl = rs.rand(K).astype(np.float32)
+        d1 = np.full((M, M), 9, np.float32); d2 = d1.copy(); sh = np.zeros((M, M), np.float32)
+        for i in range(K):
+            for k in (-1, 0, 1):
+                dx = U + wx - pts[i, 0] - k; dy = (V + wy - pts[i, 1])*vs; d = np.sqrt(dx*dx + dy*dy)
+                f = np.clip(-0.55*tilt[i, 0] - 0.4*tilt[i, 1], -1.3, 1.3)*0.16 + 0.12*(lvl[i] - 0.5) + (dx*tilt[i, 0] + dy*tilt[i, 1])*0.5   # fata plana, inclinata
+                nr = d < d1; d2 = np.where(nr, d1, np.minimum(d2, d)); d1 = np.where(nr, d, d1); sh = np.where(nr, f, sh)
+        return sh, d2 - d1
+    s1, e1 = cells(26, 5, 0.55); s2, e2 = cells(110, 8, 0.7)
+    rough = tl(lambda U, V: fbm(np.stack([U*12, V*12, U*0 + 3], -1), 5)) - 0.5; grain = tl(lambda U, V: noise(np.stack([U*90, V*90, U*0], -1))) - 0.5
+    thin = tl(lambda U, V: fbm(np.stack([U*9, V*9, U*0 + 4], -1), 3))
+    ledge = tl(lambda U, V: sstep(0.9, 1.0, 1 - np.abs(2*fbm(np.stack([U*2.5, V*7, U*0 + 6], -1), 4) - 1)))     # praguri aproape orizontale
+    g = 0.5 + 0.8*s1 + 0.45*s2 + 0.34*rough + 0.10*grain
+    g = g - 0.32*sstep(0.02, 0.0, e1)*sstep(0.25, 0.5, thin) - 0.16*sstep(0.012, 0.0, e2)*sstep(0.55, 0.35, thin) - 0.2*ledge
+    g = np.clip(g, 0, 1).reshape(N, SSc, N, SSc).mean(axis=(1, 3)); g = np.clip(0.5 + (g - g.mean())*1.15, 0, 1)
+    Image.fromarray((g*255 + 0.5).astype(np.uint8), 'L').save(path, quality=82, optimize=True)
+    return os.path.getsize(path)
+
 def render_mount(seed, path, W=800, H=240):
     """lant de munti inzapeziti, vazut de departe, pictat prin calcul: doua creste (una departata, in ceata, una apropiata),
        cu muchii care coboara din varfuri, fete luminate si umbrite, stanca pe fetele abrupte si padure la poale.
@@ -390,6 +415,7 @@ SKIES = ['day', 'sunset', 'over', 'storm']
 if __name__ == '__main__':
     dr = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sprites'); os.makedirs(dr, exist_ok=True)
     for k in (sys.argv[1:] or list(OBJ.keys()) + ['sky' + q for q in SKIES]):
-        if k.startswith('mount'): print(k, render_mount(float(k[5:] or 0)*3.7 + 1.3, os.path.join(dr, k + '.png')), 'octeti')
+        if k == 'cliff': print(k, render_cliff(os.path.join(dr, k + '.jpg')), 'octeti')
+        elif k.startswith('mount'): print(k, render_mount(float(k[5:] or 0)*3.7 + 1.3, os.path.join(dr, k + '.png')), 'octeti')
         elif k.startswith('sky'): print(k, render_sky(k[3:], os.path.join(dr, k + '.jpg')), 'octeti')
         else: print(k, render(OBJ[k](), os.path.join(dr, k + '.png')), 'octeti')
