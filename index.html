@@ -739,7 +739,7 @@ function sayRazz(kind, vol, shape){
 }
 function razzDur(kind, sh){ return (sh === 1 ? 1.02 : 0.68)/(RAZZ[kind] || 1); }
 var MAPS = [
-  {name:'Derdelușul satului', lap:3200, seed:20261228, amp:[11.5,5.5], per:[140,53], hills:[[1300,90,14,0.75],[1800,35,6]], traps:0, nar:[[900,70],[2500,60]]},
+  {name:'Derdelușul satului', lap:3200, seed:20261228, amp:[11.5,5.5], per:[140,53], hills:[[1300,90,14,0.75],[1800,35,6]], traps:0, nar:[[900,70],[2500,60]], bowl:[[400,240]]},
   {name:'Serpentina',         lap:3600, seed:7781,     amp:[15,7], per:[105,41], hills:[[1450,90,14,0.75],[2000,45,7]], traps:5, nar:[[1000,80],[2800,70]]},
   {name:'Dealul Mare',        lap:4000, seed:4242,     amp:[10.5,5.5], per:[160,61], hills:[[1400,60],[1800,100,15,0.75],[2900,50]], traps:4, nar:[[700,70],[2200,80],[3500,60]]},
   {name:'Valea Capcanelor',   lap:3400, seed:9917,     amp:[14,7], per:[120,47], hills:[[1500,90,14,0.75],[2100,55]], traps:10, nar:[[1100,70],[2700,70]]}
@@ -769,6 +769,26 @@ function hgt(z){
     if (zz > a && zz < a+len+HILL_OUT) h += zz < a+len ? HH*smooth01((zz-a)/len) : HH*(1 - smooth01((zz-a-len)/HILL_OUT));
   }
   return h;
+}
+/* vai in forma de caldare: fund lat si plat, pereti curbati pe care se poate urca (proba: un singur traseu) */
+var BOWL_IN = 50, BOWL_ADD = 4, BOWL_W = 7, BOWL_H = 5;
+function bowlK(z){                                 /* 0 in afara caldarii, 1 in plina caldare */
+  var bs = MAP.bowl; if (!bs) return 0;
+  var zz = wrapZ(MAP, z), k = 0;
+  for (var i=0;i<bs.length;i++){
+    var a = bs[i][0], b = a + bs[i][1];
+    if (zz > a - BOWL_IN && zz < b + BOWL_IN) k = Math.max(k, smooth01((zz - a + BOWL_IN)/BOWL_IN)*smooth01((b + BOWL_IN - zz)/BOWL_IN));
+  }
+  return k;
+}
+function bowlT(d, k){ return clamp((Math.abs(d) - HW - BOWL_ADD*k)/BOWL_W, 0, 1); }     /* 0 pe fund, 1 pe buza peretelui */
+function bowlY(x, z){                              /* inaltimea peretelui sub punctul (x, z) */
+  var k = bowlK(z); if (!k) return 0;
+  var t = bowlT(x - center(z), k); return k*BOWL_H*t*t;
+}
+function bowlSlope(x, z){                          /* panta laterala, cu semn: pozitiva cand terenul urca spre dreapta */
+  var k = bowlK(z); if (!k) return 0;
+  var d = x - center(z), t = bowlT(d, k); return t >= 1 ? 0 : (d < 0 ? -1 : 1)*k*BOWL_H*2*t/BOWL_W;
 }
 function hillAt(z){
   var hs = MAP.hills, zz = wrapZ(MAP, z);
@@ -886,7 +906,7 @@ function buildTrack(){
     /* craci: deasupra unor busteni, de la un copac de pe margine; cine sare prea sus da cu capul */
     var r3 = rngMake(MAP.seed + 7);
     lapObs.forEach(function(o){
-      if (o.kind !== 'log' || r3() > 0.35) return;
+      if (o.kind !== 'log' || r3() > 0.35 || bowlK(o.z) > 0) return;
       var bs = o.off >= 0 ? 1 : -1, bz = o.z + 3, ex = center(bz) + bs*(HW + 1.2), tip = center(bz) + o.off - bs*1.7;
       o.branch = true;
       branches.push({z:bz+off, x0:Math.min(ex, tip), x1:Math.max(ex, tip)});
@@ -901,6 +921,10 @@ function buildTrack(){
         scenery.push({kind:'mound', z:t.z+off+2+j*2, x:center(t.z+2+j*2)+t.off+(j-1)*1.4});
     });
   }
+  if (MAP.bowl) scenery.forEach(function(o){
+    var k = bowlK(o.z); if (!k || o.kind === 'mound' || o.kind === 'arch' || o.kind === 'branch') return;
+    var dd = o.x - center(o.z); if (Math.abs(dd) >= HW - 0.5) o.x += (dd < 0 ? -1 : 1)*k*(BOWL_ADD + BOWL_W);
+  });
   L = LAP*laps;
 }
 buildTrack();
@@ -1699,7 +1723,7 @@ function stepRacer(r, steer, dt){
   if (!r.thr){ r.heat = Math.max(0, r.heat - dt/4.5); if (r.heat < 0.35 && r.cook <= 0) r.hlock = false; }
   vmax *= 1 - 0.3*r.dmg;
   if (r.dmg > 0.6 && r.y === 0) steer = clamp(steer + r.dmgDir*0.15*(r.dmg - 0.6)/0.4, -1, 1);
-  var hwz = hwAt(r.z), offTrack = Math.abs(d) > hwz;
+  var bwl = bowlK(r.z), hwz = hwAt(r.z) + bwl*(BOWL_ADD + BOWL_W), offTrack = Math.abs(d) > hwz;
   if (offTrack) vmax = 10 + st.r*1.5;
   if (r.off) vmax = Math.min(vmax, 12);
   if (r.finished) vmax = 0;
@@ -1718,13 +1742,16 @@ function stepRacer(r, steer, dt){
   var vxT = steer * (4.6 + st.g*0.8 + r.v*(0.10 + 0.013*st.g));
   r.vx += (vxT - r.vx) * Math.min(1, (r.y > 0 ? 2.5 : (6 + st.g)*(1 - 0.4*clamp((r.v - 30)/22, 0, 1)))*dt);    /* la viteza mare sania derapeaza */
   r.x += r.vx*dt; r.z += r.v*dt;
+  if (bwl && r.y === 0) r.x -= 6*bowlSlope(r.x, r.z)*dt;        /* peretele trage sania inapoi spre fund, cu atat mai tare cu cat e mai sus */
   if (r.y > 0){
     r.vy -= 20*dt; r.y += r.vy*dt;
     if (r.y <= 0){ r.y = 0; r.vy = 0; r.v *= 1 - (5 - st.l)*0.03; burst(r, 6); }
   }
   c = center(r.z);
-  hwz = hwAt(r.z);
-  r.x = clamp(r.x, c - hwz - 2.5, c + hwz + 2.5);
+  bwl = bowlK(r.z); hwz = hwAt(r.z) + bwl*(BOWL_ADD + BOWL_W);
+  var lim = hwz + 2.5 - 2.8*bwl;                     /* in caldare sania nu trece de buza peretelui */
+  if (bwl && Math.abs(r.x - c) > lim && (r.x - c)*r.vx > 0) r.vx = 0;
+  r.x = clamp(r.x, c - lim, c + lim);
   d = r.x - c;
   var i;
   if (!r.finished){
@@ -1835,7 +1862,7 @@ function buildCritters(){
         for (a=0;a<nsn.length;a++) if (Math.abs(q - (nsn[a][0] - 110)) < 25) return true;
         return false;
       }
-      while ((onHill(z) || onHill(z - 30) || hwAt(z) < HW - 0.5 || nearSign(z)) && tries < 9){ z += 35; tries++; }      /* nu pe urcus si nu in ingustare */
+      while ((onHill(z) || onHill(z - 30) || hwAt(z) < HW - 0.5 || nearSign(z) || bowlK(z) > 0) && tries < 9){ z += 35; tries++; }      /* nu pe urcus si nu in ingustare */
       if (tries >= 9 || z > LAP - 150) continue;
       var air = kinds[i] === 'crow', tree = kinds[i] === 'cat';
       critters.push({id:id++, kind:kinds[i], z:z + k*LAP, side:side, dir:-side, off:side*(HW + (tree ? -0.9 : (air ? 2.6 : 1.6))), x:0, y:tree ? 2.5 : (air ? 2 : 0),
@@ -2284,7 +2311,7 @@ function update(dt){
     var wac = audio();
     if (wac && wac.state === 'running') windSet(wac, wac.currentTime, player.v, player.thr, player.cook > 0, player.y > 0 || !!player.fall);
   } else if (AC && wind) windStop(AC, AC.currentTime);
-  camZ = player.z - CAM_BACK; camG = hgt(player.z);
+  camZ = player.z - CAM_BACK; camG = hgt(player.z) + 0.6*bowlY(player.x, player.z);
   camX += (player.x - camX) * Math.min(1, 6*dt);
 }
 
@@ -2312,7 +2339,7 @@ window.addEventListener('resize', resize);
 function proj(x, z, y){
   var dz = z - camZ; if (dz < 0.6) return null;
   var s = F/dz;
-  return {x: W/2 + (x - camX)*s, y: HOR + (CAM_H + camG - hgt(z) - (y||0))*s, s:s, dz:dz};
+  return {x: W/2 + (x - camX)*s, y: HOR + (CAM_H + camG - hgt(z) - (MAP.bowl ? bowlY(x, z) : 0) - (y||0))*s, s:s, dz:dz};
 }
 /* linia de creasta: ce e dincolo de un urcus nu se deseneaza peste el */
 var sky = [], skyOn = false;
@@ -2343,6 +2370,32 @@ function quad(z0, z1, xl0, xr0, xl1, xr1, fill){
   ctx.closePath(); ctx.fill();
 }
 
+var WALL_L = [255,214,196], WALL_D = [138,158,216], RIM = [255,255,255];
+function bowlSeg(z, z1, c0, c1, k0, k1, t, even){     /* o felie de caldare: platou, perete in fasii, fund, perete, platou */
+  var d0 = Math.max(0.7, z - camZ), d1 = z1 - camZ; if (d1 < 0.7) return;
+  var s0 = F/d0, s1 = F/d1, g0 = CAM_H + camG - hgt(camZ + d0), g1 = CAM_H + camG - hgt(z1), N = 6, side, j;
+  function strip(a0, a1, b0, b1, ya0, ya1, yb0, yb1, col){   /* a = marginea dinspre centru, b = cea dinspre afara; y = inaltimi */
+    ctx.fillStyle = col; ctx.beginPath();
+    ctx.moveTo(W/2 + (a0-camX)*s0, HOR + (g0-ya0)*s0 + 0.6); ctx.lineTo(W/2 + (b0-camX)*s0, HOR + (g0-yb0)*s0 + 0.6);
+    ctx.lineTo(W/2 + (b1-camX)*s1, HOR + (g1-yb1)*s1 - 0.6); ctx.lineTo(W/2 + (a1-camX)*s1, HOR + (g1-ya1)*s1 - 0.6);
+    ctx.closePath(); ctx.fill();
+  }
+  var f0 = HW + BOWL_ADD*k0, f1 = HW + BOWL_ADD*k1;
+  for (side=-1; side<=1; side+=2){
+    var top0 = k0*BOWL_H, top1 = k1*BOWL_H, e0 = c0 + side*(f0 + BOWL_W), e1 = c1 + side*(f1 + BOWL_W);
+    strip(e0, e1, e0 + side*60, e1 + side*60, top0, top1, top0, top1, mix(OFFSNOW, FOG, t));
+    for (j=N-1; j>=0; j--){
+      var ta = j/N, tb = (j+1)/N, sh = 0.25 + 0.75*(ta + tb)/2, base = side < 0 ? WALL_L : WALL_D, flat = even ? SNOW_A : SNOW_B;
+      var col = [flat[0] + (base[0]-flat[0])*sh, flat[1] + (base[1]-flat[1])*sh, flat[2] + (base[2]-flat[2])*sh];
+      strip(c0 + side*(f0 + BOWL_W*ta), c1 + side*(f1 + BOWL_W*ta), c0 + side*(f0 + BOWL_W*tb), c1 + side*(f1 + BOWL_W*tb),
+        top0*ta*ta, top1*ta*ta, top0*tb*tb, top1*tb*tb, mix(col, FOG, t));
+      if (j === 2 || j === 4) strip(c0 + side*(f0 + BOWL_W*ta - 0.09), c1 + side*(f1 + BOWL_W*ta - 0.09), c0 + side*(f0 + BOWL_W*ta + 0.09), c1 + side*(f1 + BOWL_W*ta + 0.09),
+        top0*ta*ta, top1*ta*ta, top0*ta*ta, top1*ta*ta, mix(side < 0 ? [226,176,170] : [110,128,196], FOG, t));   /* linii de nivel, ca sa se citeasca forma */
+    }
+    strip(e0 - side*0.35, e1 - side*0.35, e0 + side*0.5, e1 + side*0.5, top0, top1, top0, top1, mix(RIM, FOG, t));
+  }
+  strip(c0 - f0, c1 - f1, c0 + f0, c1 + f1, 0, 0, 0, 0, mix(even ? SNOW_A : SNOW_B, FOG, t));
+}
 function drawSky(){
   var g = ctx.createLinearGradient(0,0,0,HOR);
   g.addColorStop(0,'#1b2350'); g.addColorStop(0.55,'#5a4a86'); g.addColorStop(0.86,'#e58f7f'); g.addColorStop(1,'#ffd08a');
@@ -2376,7 +2429,8 @@ function drawGround(){
       var dn = Math.max(0.7, z - camZ), ya = HOR + (CAM_H + camG - hgt(camZ + dn))*F/dn, yb = HOR + (CAM_H + camG - hgt(z1))*F/(z1 - camZ);
       ctx.fillStyle = mix(OFFSNOW, FOG, t); ctx.fillRect(0, yb - 0.6, W, ya - yb + 1.2);
     }
-    var h0 = hwAt(z), h1 = hwAt(z1);
+    var h0 = hwAt(z), h1 = hwAt(z1), bk0 = bowlK(z), bk1 = bowlK(z1);
+    if (bk0 || bk1){ bowlSeg(z, z1, c0, c1, bk0, bk1, t, even); continue; }
     quad(z, z1, c0-h0-0.9, c0+h0+0.9, c1-h1-0.9, c1+h1+0.9, mix(h0 < HW - 0.3 ? NARB : BANK, FOG, t));
     quad(z, z1, c0-h0, c0+h0, c1-h1, c1+h1, mix(up ? (even?UP_A:UP_B) : (even?SNOW_A:SNOW_B), FOG, t));
   }
@@ -2926,6 +2980,7 @@ function render(){
     ctx.globalAlpha = clamp((DRAW - p.dz)/70, 0, 1);
     ctx.translate(p.x, p.y); ctx.scale(p.s, p.s);
     if (o.def){
+      if (MAP.bowl && o.y === 0) ctx.rotate(-Math.atan(bowlSlope(o.x, o.z)));
       drawRacer(o);
       if (o.remote){
         ctx.setTransform(DPR,0,0,DPR,0,0);
