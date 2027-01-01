@@ -2730,17 +2730,28 @@ var SPR = {
     }
     ctx.restore();
   },
-  bush: function(o){                                       /* tufis de iarna: ramuri roscate, frunzis des, zapada deasupra, cateva macese */
-    var i, B = [[-0.75, -0.55, 0.62], [0.7, -0.6, 0.66], [-0.25, -0.95, 0.72], [0.35, -1.05, 0.6], [0, -0.5, 0.7]];
-    shadow(1.35);
-    ctx.strokeStyle = '#6b3f2c'; ctx.lineWidth = 0.09; ctx.lineCap = 'round'; ctx.beginPath();
-    for (i=0;i<7;i++){ ctx.moveTo((i - 3)*0.08, -0.02); ctx.quadraticCurveTo((i - 3)*0.3, -0.8, (i - 3)*0.46, -1.45 - (i % 2)*0.28); }
-    ctx.stroke();
-    for (i=0;i<B.length;i++){ ctx.fillStyle = i < 2 ? '#1f4a3a' : (i < 4 ? '#2a6049' : '#347257'); ctx.beginPath(); ctx.arc(B[i][0], B[i][1], B[i][2], 0, 7); ctx.fill(); }
-    ctx.fillStyle = 'rgba(20,40,34,.45)'; ctx.beginPath(); ctx.ellipse(0, -0.28, 1.2, 0.3, 0, 0, 7); ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath(); ctx.ellipse(-0.3, -1.5, 0.55, 0.2, -0.15, 0, 7); ctx.ellipse(0.42, -1.5, 0.42, 0.17, 0.2, 0, 7); ctx.ellipse(-0.95, -0.95, 0.34, 0.14, -0.4, 0, 7); ctx.ellipse(1.0, -1.02, 0.34, 0.14, 0.4, 0, 7); ctx.fill();
-    ctx.fillStyle = '#d63a45'; for (i=0;i<6;i++){ ctx.beginPath(); ctx.arc(-0.8 + i*0.33 + 0.1*(i % 2), -0.55 - 0.32*((i*3) % 4)/3, 0.07, 0, 7); ctx.fill(); }
+  bush: function(o){                                       /* tufis desfrunzit: multe tulpini subtiri in evantai, cu zapada pe ramuri si la varfuri, cateva macese */
+    var i, q, n = 17, sd = (o.id || 0) + 3, tips = [];
+    shadow(1.4);
+    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.ellipse(0, -0.06, 0.75, 0.16, 0, 0, 7); ctx.fill();                       /* zapada adunata la radacina */
+    ctx.lineCap = 'round';
+    for (i=0;i<n;i++){
+      var u = i/(n-1), an = (u - 0.5)*2.0 + 0.22*(hash2(i, sd) - 0.5), L = (1.55 + 0.75*hash2(i, sd + 1))*(1 - 0.22*Math.abs(u - 0.5)*2), bx = (u - 0.5)*0.95;
+      var mx = bx + Math.sin(an*0.35)*L*0.6, my = -Math.cos(an*0.35)*L*0.6, tx = bx + Math.sin(an)*L + 0.12*(hash2(i, sd + 2) - 0.5), ty = -Math.max(0.25, Math.cos(an)*L) - 0.05;
+      ctx.strokeStyle = i % 3 ? '#5a3a2a' : '#3e2a22'; ctx.lineWidth = 0.055; ctx.beginPath(); ctx.moveTo(bx, -0.03); ctx.quadraticCurveTo(mx, my, tx, ty); ctx.stroke();
+      tips.push([tx, ty, 0.12 + 0.07*hash2(i, sd + 3)]);
+      for (q=0;q<2;q++){                                                                                                       /* ramurele laterale */
+        var f = 0.45 + 0.3*q, sx = bx + (tx - bx)*f + (mx - (bx + tx)/2)*0.5, sy = -0.03 + (ty + 0.03)*f + (my - (ty - 0.03)/2)*0.5, dir = (q ? 1 : -1)*(hash2(i, sd + 4 + q) < 0.5 ? 1 : -1);
+        var ex = sx + dir*(0.22 + 0.2*hash2(i + q, sd + 6)), ey = sy - 0.2 - 0.22*hash2(i + q, sd + 7);
+        ctx.lineWidth = 0.032; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
+        tips.push([ex, ey, 0.08 + 0.05*hash2(i + q, sd + 8)]);
+        if (hash2(i + q, sd + 9) < 0.5) tips.push([(sx + ex)/2, (sy + ey)/2 - 0.02, 0.07]);
+      }
+      tips.push([(bx + mx + tx)/3 + 0.02, (my + ty - 0.03)/3 - 0.08, 0.07 + 0.04*hash2(i, sd + 10)]);                          /* zapada asezata de-a lungul tulpinii */
+    }
+    ctx.fillStyle = '#b8c7ea'; ctx.beginPath(); for (i=0;i<tips.length;i++){ ctx.moveTo(tips[i][0] + tips[i][2]*1.15, tips[i][1] + 0.035); ctx.ellipse(tips[i][0], tips[i][1] + 0.035, tips[i][2]*1.15, tips[i][2]*0.8, 0, 0, 7); } ctx.fill();   /* umbra de sub fiecare ghem de zapada */
+    ctx.fillStyle = '#ffffff'; ctx.beginPath(); for (i=0;i<tips.length;i++){ ctx.moveTo(tips[i][0] + tips[i][2]*1.1, tips[i][1] - 0.02); ctx.ellipse(tips[i][0], tips[i][1] - 0.02, tips[i][2]*1.1, tips[i][2]*0.75, 0, 0, 7); } ctx.fill();
+    ctx.fillStyle = '#c9333d'; for (i=2;i<tips.length;i+=11){ ctx.beginPath(); ctx.arc(tips[i][0] + 0.04, tips[i][1] + tips[i][2]*0.9 + 0.04, 0.045, 0, 7); ctx.fill(); }   /* macese */
   },
   mound: function(){
     ctx.fillStyle = '#b9c6e6'; ctx.beginPath(); ctx.ellipse(0.1, -0.02, 1.25, 0.62, 0, Math.PI, 0); ctx.fill();
