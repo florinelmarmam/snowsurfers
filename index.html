@@ -930,6 +930,25 @@ function buildTrack(){
       scenery.push({kind:'branch', z:bz+off, x:ex, dir:-bs, len:Math.abs(ex - tip)});
     });
     lapObs = lapObs.concat(smalls).filter(function(o){ return !gorgeK(o.z); });
+    if (MAP.bowl){                                          /* fundul caldarii e mai plin de pericole: cu pana la 15% mai multe obstacole mari pe tur, plus gheata si maruntisuri */
+      var r6 = rngMake(MAP.seed + 311), nb = lapObs.filter(function(o){ return o.kind !== 'twig' && o.kind !== 'pebble'; }).length, zs = [], bq, tries6;
+      for (bq=0; bq<MAP.bowl.length; bq++) for (z = MAP.bowl[bq][0]; z < MAP.bowl[bq][0] + MAP.bowl[bq][1]; z += 2) if (bowlK(z) > 0.95 && !gorgeK(z) && !gorgeK(z + 20) && !nearHill(z, z, 12, 35) && !nearNar(z, z)) zs.push(z);
+      function bowlFree(zz, oo, rr){
+        for (var q=0;q<lapObs.length;q++) if (Math.abs(lapObs[q].z - zz) < 9 && Math.abs(lapObs[q].off - oo) < lapObs[q].r + rr + 2.2) return false;
+        for (q=0;q<lapIces.length;q++) if (zz > lapIces[q].z - 4 && zz < lapIces[q].z + lapIces[q].len + 8 && Math.abs(oo - lapIces[q].off) < 3.2) return false;
+        return true;
+      }
+      function bowlPut(make, n){
+        for (var q=0, tr=0; q<n && tr<n*12 && zs.length; tr++){
+          var zz = zs[Math.floor(r6()*zs.length)], fl = bowlGeo(zz).f, it = make(zz, (r6()*2-1)*(fl - 1.5));
+          if (it){ q++; }
+        }
+      }
+      bowlPut(function(zz, oo){ var kd = kinds[Math.floor(r6()*3)], rr = kd === 'log' ? 1.3 : (kd === 'rock' ? 1.0 : 0.85); if (!bowlFree(zz, oo, rr)) return 0; lapObs.push({kind:kd, z:zz, off:oo, r:rr}); return 1; }, Math.floor(nb*0.15));
+      bowlPut(function(zz, oo){ if (!bowlFree(zz, oo, 0.6)) return 0; lapObs.push({kind:r6() < 0.5 ? 'twig' : 'pebble', z:zz, off:oo, r:0.6}); return 1; }, 3*MAP.bowl.length);
+      bowlPut(function(zz, oo){ oo = clamp(oo, -(bowlGeo(zz).f - 2.4), bowlGeo(zz).f - 2.4); if (!bowlFree(zz, oo, 1.6) || !bowlFree(zz + 12, oo, 1.6) || gorgeK(zz + 30)) return 0; lapIces.push({z:zz, off:oo, len:16, w:3.2}); return 1; }, 2*MAP.bowl.length);
+      lapIces.sort(function(p, q){ return p.z - q.z; });
+    }
     lapIces = lapIces.filter(function(c){ return !gorgeK(c.z) && !gorgeK(c.z + c.len); });
     (MAP.aval || []).forEach(function(a, ai){               /* avalanse: blocheaza jumatatea dinspre un perete; unele sunt cazute, altele cad cand te apropii */
       var sd = hash2(ai + 1, k + MAP.seed % 97) < 0.5 ? -1 : 1, e = bowlEdge(a[0]);
@@ -1879,7 +1898,8 @@ var critters = [];
 /* n = cate pe tur, r = raza, v = viteza laterala (m/s), trig = la cati metri in fata jucatorului pornesc */
 var CRIT = {
   lamb:{n:2, r:0.6, v:4.2, trig:62}, mouse:{n:6, r:0.3, v:6.5, trig:50}, rat:{n:4, r:0.35, v:5.5, trig:52}, squirrel:{n:5, r:0.35, v:7, trig:48},
-  cat:{n:2, r:0.55, v:6.5, trig:46}, bear:{n:1, r:1.15, v:2.3, trig:95}, crow:{n:3, r:0.6, v:6.5, trig:70}
+  cat:{n:2, r:0.55, v:6.5, trig:46}, bear:{n:1, r:1.15, v:2.3, trig:95}, crow:{n:3, r:0.6, v:6.5, trig:70},
+  boar:{n:0, r:0.95, v:2.5, trig:50}          /* mistretul traieste doar pe fundul caldarilor: vezi buildCritters */
 };
 function buildCritters(){
   critters = [];
@@ -1887,7 +1907,7 @@ function buildCritters(){
   var id = 0, extra = mapIdx === 3 ? 1 : 0, i, kd;
   for (var k=0;k<laps;k++){
     var r = rngMake(MAP.seed + 77 + k*13), kinds = [];
-    for (kd in CRIT) for (i=0;i<CRIT[kd].n + extra;i++) kinds.push(kd);
+    for (kd in CRIT) if (kd !== 'boar') for (i=0;i<CRIT[kd].n + extra;i++) kinds.push(kd);
     for (i=kinds.length-1;i>0;i--){ var j = Math.floor(r()*(i+1)), tk = kinds[i]; kinds[i] = kinds[j]; kinds[j] = tk; }
     var span = (LAP - 500)/kinds.length;
     for (i=0;i<kinds.length;i++){
@@ -1905,6 +1925,17 @@ function buildCritters(){
         st:'wait', t:0, v:vv, r:K.r, dodge:dg, up:up, stood:false, spooked:false, scare:0, hit:{}});
     }
   }
+  /* mistretii: doi in fiecare caldare, pe fundul plat; unul doarme (poate fi sarit), celalalt e treaz si ataca */
+  for (k=0;k<laps;k++) (MAP.bowl || []).forEach(function(bw, bi){
+    var rb = rngMake(MAP.seed + 401 + k*17 + bi*5), zs = [], z, q, first = rb() < 0.5;
+    for (z = bw[0]; z < bw[0] + bw[1]; z += 5) if (bowlK(z) > 0.95 && !gorgeK(z) && !gorgeK(z + 25)) zs.push(z);
+    if (zs.length < 8) return;
+    for (q=0;q<2;q++){
+      var bz = zs[Math.floor((q ? 0.55 : 0.1)*zs.length + rb()*0.35*zs.length)], fl = bowlGeo(bz).f, awake = q ? !first : first, sd = rb() < 0.5 ? -1 : 1;
+      critters.push({id:id++, kind:'boar', z:bz + k*LAP, side:sd, dir:-sd, off:sd*(1 + rb()*(fl - 4)), x:0, y:0, st:awake ? 'go' : 'sleep', t:0, v:CRIT.boar.v, r:CRIT.boar.r,
+        dodge:false, up:false, stood:false, spooked:false, scare:0, hit:{}, charge:false, tired:false});
+    }
+  });
   critters.sort(function(a, b){ return a.z - b.z; });
   critters.forEach(function(c){ c.x = center(c.z) + c.off; });
 }
@@ -1940,7 +1971,14 @@ function crittersStep(dt){
     if (c.z > player.z + 260) break;
     if (c.scare > 0) c.scare -= dt;
     c.t += dt;
-    if (c.st === 'wait'){
+    if (c.kind === 'boar'){
+      if (c.st === 'go'){                              /* treaz: se plimba de-a latul fundului; cand te apropii, se repede o data spre tine */
+        var bg = bowlGeo(c.z), bl = (bg ? bg.f : HW) - 1.6;
+        if (!c.charge && !c.tired && player.z > c.z - K.trig && player.z < c.z){ c.charge = true; c.dir = player.x >= c.x ? 1 : -1; critSay(c); }
+        c.off += c.dir*(c.charge ? 8 : c.v)*dt;
+        if (Math.abs(c.off) > bl && c.dir*c.off > 0){ c.off = c.dir*bl; c.dir = -c.dir; if (c.charge){ c.charge = false; c.tired = true; } }
+      } else if (!c.spooked && player.z > c.z - 40){ c.spooked = true; critSay(c); }      /* doarme: se aude sforaitul */
+    } else if (c.st === 'wait'){
       if (player.z > c.z - K.trig){ c.st = c.kind === 'cat' ? 'leap' : 'go'; c.t = 0; if (c.kind === 'crow' || c.kind === 'cat') critSay(c); }
     } else if (c.st === 'leap'){                       /* pisica sare din brad pe partie */
       var u = Math.min(1, c.t/0.75);
@@ -1962,17 +2000,19 @@ function crittersStep(dt){
     for (j=0;j<racers.length;j++){
       var r = racers[j], dz = c.z - r.z, dx = Math.abs(c.x - r.x);
       if (r.finished || r.remote || r.off || r.crash) continue;
-      if (c.dodge && !c.spooked && c.st === 'go' && c.kind !== 'bear' && c.kind !== 'crow' && dz > 0 && dz < 12 && dx < 2.4){
+      if (c.dodge && !c.spooked && c.st === 'go' && c.kind !== 'bear' && c.kind !== 'crow' && c.kind !== 'boar' && dz > 0 && dz < 12 && dx < 2.4){
         c.spooked = true; c.scare = 1.1; c.dir = c.x >= r.x ? 1 : -1; critSay(c);     /* se fereste singur, in fuga */
       }
       if (c.hit[r.id] || r.stun > 0 || dz > 0.7 || dz < -r.v*dt - 0.7 || dx > c.r + 0.5) continue;
       if (c.kind === 'crow'){ if (r.y < 0.6) continue; }
       else if (c.kind === 'bear'){ if (!c.stood && r.y > 1.5) continue; }
+      else if (c.kind === 'boar'){ if (c.st === 'sleep' && r.y > 0.4) continue; }      /* adormit poate fi sarit de oricine; treaz, doar ocolit */
       else if (c.y > 0.8){ if (r.y < 0.5) continue; }
       else if (r.y > 0.4) continue;
       c.hit[r.id] = 1;
       if (c.scare <= 0 || c.kind === 'bear' || c.kind === 'crow') critSay(c);
-      if (c.kind === 'bear' || c.kind === 'crow'){ knockDown(r); if (r === player) toast(c.kind === 'bear' ? 'Ursul!' : 'Cioara!'); if (c.kind === 'bear') c.scare = 1; }
+      if (c.kind === 'boar'){ knockDown(r); if (r === player) toast('Mistrețul!'); c.scare = 1; if (c.st === 'sleep'){ c.st = 'go'; c.tired = true; c.dir = c.x >= r.x ? 1 : -1; } }
+      else if (c.kind === 'bear' || c.kind === 'crow'){ knockDown(r); if (r === player) toast(c.kind === 'bear' ? 'Ursul!' : 'Cioara!'); if (c.kind === 'bear') c.scare = 1; }
       else {
         c.scare = 1;
         if (c.kind === 'lamb'){ r.v *= 0.65; r.boost = 0; burst(r, 6); if (r === player){ shake = reduceMotion ? 0 : 0.12; toast('Beee!'); } }
@@ -2025,7 +2065,7 @@ function aiSteer(r){
     var cb = critters[i];
     if (cb.z < r.z + 1) continue;
     if (cb.z > r.z + look) break;
-    if (cb.kind === 'bear' && cb.st === 'go' && hash2(cb.id + 90, r.id + 3) < r.skill && Math.abs(cb.x - target) < 2.8){ target = cb.x + (r.x >= cb.x ? 1 : -1)*3.4; break; }
+    if (((cb.kind === 'bear' && cb.st === 'go') || cb.kind === 'boar') && hash2(cb.id + 90, r.id + 3) < r.skill && Math.abs(cb.x - target) < 2.8){ target = cb.x + (r.x >= cb.x ? 1 : -1)*3.4; break; }
   }
   var cz = center(r.z + 4), hz = Math.min(hwAt(r.z), hwAt(r.z + 25)) - 0.9;
   if (hz < HW - 1) target = clamp(target, cz - hz, cz + hz);
@@ -2842,6 +2882,51 @@ var SPR = {
     ctx.fillStyle = '#b4666a'; tri(hx+0.01, hy+0.03, hx+0.09, hy+0.03, hx+0.05, hy+0.08, '#b4666a');
     if (o.scare <= 0){ ctx.fillStyle = '#e8c53a'; ctx.beginPath(); ctx.ellipse(hx-0.07, hy-0.05, 0.05, 0.04, 0, 0, 7); ctx.ellipse(hx+0.14, hy-0.05, 0.05, 0.04, 0, 0, 7); ctx.fill(); }
     critEye(o, hx-0.07, hy-0.05, 0.022); critEye(o, hx+0.14, hy-0.05, 0.022); critMouth(o, hx+0.05, hy+0.13, 0.045);
+  },
+  boar: function(o){                                       /* mistret: adormit sta intins, cu botul pe zapada; treaz sta in picioare, cu coama zbarlita */
+    var g, i, dk = '#2e2422', md = '#4b3a34', lt = '#6a544a';
+    shadow(1.25); critFlip(o);
+    if (o.st === 'sleep'){
+      var br = 1 + 0.05*Math.sin(clock*2.2 + o.id);
+      ctx.fillStyle = dk; ctx.beginPath(); ctx.ellipse(-0.55, -0.1, 0.3, 0.1, 0, 0, 7); ctx.ellipse(0.45, -0.1, 0.32, 0.1, 0, 0, 7); ctx.fill();      /* picioare stranse sub el */
+      ctx.save(); ctx.scale(1, br);
+      g = ctx.createLinearGradient(0, -0.85, 0, -0.05); g.addColorStop(0, lt); g.addColorStop(0.55, md); g.addColorStop(1, dk);
+      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(-1.1, -0.08); ctx.bezierCurveTo(-1.25, -0.6, -0.6, -0.86, 0, -0.8); ctx.bezierCurveTo(0.5, -0.78, 0.85, -0.6, 0.95, -0.08); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = dk; for (i=0;i<7;i++) tri(-0.75 + i*0.2, -0.74 - (i%2)*0.03, -0.68 + i*0.2, -0.95, -0.58 + i*0.2, -0.76, dk);                    /* coama */
+      ctx.restore();
+      ctx.fillStyle = md; ctx.beginPath(); ctx.ellipse(1.0, -0.3, 0.42, 0.3, 0.1, 0, 7); ctx.fill();                                                 /* cap culcat */
+      tri(0.78, -0.5, 0.86, -0.78, 1.0, -0.55, dk);
+      ctx.fillStyle = '#8f7468'; ctx.beginPath(); ctx.ellipse(1.42, -0.2, 0.2, 0.16, 0, 0, 7); ctx.fill();                                           /* rat */
+      ctx.fillStyle = dk; ctx.beginPath(); ctx.arc(1.5, -0.24, 0.03, 0, 7); ctx.arc(1.5, -0.15, 0.03, 0, 7); ctx.fill();
+      tri(1.22, -0.16, 1.27, -0.36, 1.33, -0.17, '#f3ecdc');                                                                                         /* colt */
+      ctx.strokeStyle = '#141018'; ctx.lineWidth = 0.035; ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(1.06, -0.36, 0.07, 0.2, Math.PI - 0.2); ctx.stroke();   /* ochi inchis */
+      ctx.strokeStyle = '#4b5aa0'; ctx.lineWidth = 0.06;                                                                                             /* z z z */
+      for (i=0;i<3;i++){ var ph = (clock*0.45 + i/3) % 1, zx = 1.2 + ph*0.7 + 0.1*Math.sin(ph*9), zy = -0.8 - ph*1.3, zs = 0.1 + 0.12*ph;
+        ctx.globalAlpha *= 1 - ph*0.8; ctx.beginPath(); ctx.moveTo(zx - zs, zy - zs); ctx.lineTo(zx + zs, zy - zs); ctx.lineTo(zx - zs, zy + zs); ctx.lineTo(zx + zs, zy + zs); ctx.stroke(); ctx.globalAlpha /= 1 - ph*0.8; }
+      return;
+    }
+    var run = o.charge ? 16 : 6, sw = Math.sin(clock*run + o.id)*(o.charge ? 0.3 : 0.14), bob = Math.abs(Math.sin(clock*run + o.id))*(o.charge ? 0.1 : 0.04);
+    function leg(x, s, c){ ctx.strokeStyle = c; ctx.lineWidth = 0.15; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x, -0.62); ctx.lineTo(x + s, -0.08); ctx.stroke();
+      ctx.fillStyle = '#141018'; ctx.beginPath(); ctx.ellipse(x + s, -0.05, 0.1, 0.06, 0, 0, 7); ctx.fill(); }
+    leg(-0.62, -sw, dk); leg(0.48, sw, dk);
+    ctx.translate(0, -bob);
+    g = ctx.createLinearGradient(0, -1.5, 0, -0.5); g.addColorStop(0, lt); g.addColorStop(0.5, md); g.addColorStop(1, dk);
+    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(-1.05, -0.8);                                                                                     /* trup cu umerii inalti */
+    ctx.bezierCurveTo(-1.15, -1.25, -0.5, -1.32, 0, -1.36); ctx.bezierCurveTo(0.45, -1.52, 0.85, -1.42, 0.95, -1.05);
+    ctx.bezierCurveTo(1.0, -0.7, 0.7, -0.5, 0.3, -0.5); ctx.bezierCurveTo(-0.2, -0.46, -0.8, -0.48, -1.05, -0.8); ctx.closePath(); ctx.fill();
+    for (i=0;i<9;i++) tri(-0.8 + i*0.19, -1.26 - Math.max(0, i - 3)*0.03, -0.78 + i*0.19, -1.55 - Math.max(0, i - 3)*0.04 - (o.charge ? 0.1 : 0), -0.62 + i*0.19, -1.29 - Math.max(0, i - 3)*0.03, dk);   /* coama zbarlita */
+    ctx.strokeStyle = dk; ctx.lineWidth = 0.05; ctx.beginPath(); ctx.moveTo(-1.05, -0.95); ctx.quadraticCurveTo(-1.3, -1.0, -1.25, -0.7 + sw*0.3); ctx.stroke();       /* coada */
+    leg(-0.36, sw, md); leg(0.72, -sw, md);
+    ctx.save(); ctx.translate(0.95, -0.98); ctx.rotate(o.charge ? 0.35 : 0.12);                                                                      /* cap plecat, cu rat lung */
+    ctx.fillStyle = md; ctx.beginPath(); ctx.moveTo(-0.25, -0.38); ctx.bezierCurveTo(0.25, -0.5, 0.6, -0.25, 0.95, -0.02); ctx.lineTo(0.95, 0.2); ctx.bezierCurveTo(0.5, 0.32, 0, 0.36, -0.3, 0.2); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#8f7468'; ctx.beginPath(); ctx.ellipse(0.95, 0.09, 0.1, 0.14, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = dk; ctx.beginPath(); ctx.arc(0.97, 0.04, 0.025, 0, 7); ctx.arc(0.97, 0.13, 0.025, 0, 7); ctx.fill();
+    tri(0.55, 0.18, 0.66, -0.16, 0.72, 0.2, '#f3ecdc'); tri(0.38, 0.22, 0.45, 0.0, 0.5, 0.24, '#e0d6c2');                                            /* colti */
+    tri(-0.12, -0.36, -0.02, -0.7, 0.14, -0.4, dk);                                                                                                  /* ureche */
+    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(0.3, -0.16, 0.085, 0, 7); ctx.fill(); ctx.fillStyle = '#b3202a'; ctx.beginPath(); ctx.arc(0.32, -0.15, 0.05, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#141018'; ctx.lineWidth = 0.05; ctx.beginPath(); ctx.moveTo(0.16, -0.3); ctx.lineTo(0.44, -0.2); ctx.stroke();                 /* spranceana incruntata */
+    ctx.restore();
+    if (o.charge){ ctx.fillStyle = 'rgba(255,255,255,.8)'; for (i=0;i<3;i++){ ctx.beginPath(); ctx.arc(-1.2 - i*0.3, -0.12 - hash2(i, Math.floor(clock*20))*0.3, 0.1 + 0.05*i, 0, 7); ctx.fill(); } }   /* zapada aruncata in urma */
   },
   bear: function(o){
     shadow(o.stood ? 0.9 : 1.3); critFlip(o);
