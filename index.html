@@ -2901,16 +2901,43 @@ var SPR = {
     ctx.fillStyle = '#141a33'; ctx.fillRect(-0.2, -1.86, 0.09, 0.09); ctx.fillRect(0.11, -1.86, 0.09, 0.09);
     tri(-0.04, -1.72, -0.04, -1.6, 0.3, -1.64, '#f26a2e');
   },
-  log: function(){
-    shadow(1.5);
-    ctx.fillStyle = '#5a3a2c'; ctx.beginPath();
-    if (ctx.roundRect) ctx.roundRect(-1.35, -0.75, 2.7, 0.75, 0.35); else ctx.rect(-1.35, -0.75, 2.7, 0.75);
-    ctx.fill();
-    ctx.fillStyle = '#c99a6b'; ctx.beginPath(); ctx.ellipse(-1.05, -0.37, 0.26, 0.33, 0, 0, 7); ctx.fill();
-    ctx.strokeStyle = '#8a6243'; ctx.lineWidth = 0.05; ctx.beginPath(); ctx.ellipse(-1.05, -0.37, 0.13, 0.17, 0, 0, 7); ctx.stroke();
-    ctx.fillStyle = '#eef3fb'; ctx.beginPath(); ctx.ellipse(0.2, -0.75, 1.0, 0.16, 0, 0, 7); ctx.fill();
+  log: function(o){                                        /* busteni ninsi: un trunchi culcat de-a latul, sau o stiva vazuta din capat */
+    var i, v = ((o && o.id) || 0) % 3, g;
+    function endFace(x, y, rx, ry){                        /* capatul taiat: lemn deschis, inele, o crapatura, coaja pe margine */
+      ctx.fillStyle = '#4a2f20'; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, 7); ctx.fill();
+      g = ctx.createRadialGradient(x - rx*0.2, y - ry*0.2, ry*0.1, x, y, ry); g.addColorStop(0, '#e9c08a'); g.addColorStop(1, '#c08a52');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x, y, rx*0.86, ry*0.86, 0, 0, 7); ctx.fill();
+      ctx.strokeStyle = 'rgba(122,78,40,.6)'; ctx.lineWidth = 0.025;
+      for (var q=1;q<4;q++){ ctx.beginPath(); ctx.ellipse(x + 0.02*q, y + 0.015*q, rx*0.22*q, ry*0.22*q, 0, 0, 7); ctx.stroke(); }
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + rx*0.6, y - ry*0.55); ctx.stroke();
+    }
+    function cap(x, y, w, h){                              /* caciula de zapada, cu umbra albastruie dedesubt */
+      ctx.fillStyle = '#b4c3e6'; ctx.beginPath(); ctx.ellipse(x, y + h*0.45, w*0.98, h*0.75, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(x - w, y + h*0.35);
+      ctx.bezierCurveTo(x - w*1.02, y - h*0.6, x - w*0.5, y - h*1.05, x - w*0.1, y - h*0.9); ctx.bezierCurveTo(x + w*0.3, y - h*1.15, x + w*0.98, y - h*0.7, x + w, y + h*0.35);
+      ctx.bezierCurveTo(x + w*0.5, y + h*0.7, x - w*0.5, y + h*0.7, x - w, y + h*0.35); ctx.closePath(); ctx.fill();
+    }
+    shadow(1.55);
+    if (v === 1){                                          /* stiva: trei jos, doi sus */
+      var C = [[-0.78, -0.4, 0.4], [0.02, -0.38, 0.38], [0.8, -0.4, 0.4], [-0.38, -1.02, 0.36], [0.42, -1.04, 0.38]];
+      for (i=0;i<5;i++) endFace(C[i][0], C[i][1], C[i][2], C[i][2]);
+      cap(-0.38, -1.36, 0.4, 0.2); cap(0.42, -1.4, 0.42, 0.22); cap(-1.02, -0.72, 0.22, 0.12); cap(1.04, -0.72, 0.22, 0.12);
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.ellipse(0.02, -1.0, 0.1, 0.16, 0, 0, 7); ctx.fill();
+    } else {
+      var L0 = -1.35, L1 = 1.12, T = v === 2 ? -0.92 : -0.8;
+      g = ctx.createLinearGradient(0, T, 0, 0); g.addColorStop(0, '#7a5238'); g.addColorStop(0.5, '#573724'); g.addColorStop(1, '#2f1e15');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(L0 + 0.1, 0); ctx.quadraticCurveTo(L0 - 0.1, T/2, L0 + 0.1, T); ctx.lineTo(L1, T); ctx.lineTo(L1, 0); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(30,18,12,.55)'; ctx.lineWidth = 0.035; ctx.lineCap = 'round';                 /* coaja: santuri in lungul trunchiului */
+      for (i=0;i<9;i++){ var bx = L0 + 0.2 + hash2(i, 81)*2.0, by = T*(0.12 + 0.72*hash2(i, 82)), bl = 0.2 + 0.4*hash2(i, 83);
+        ctx.beginPath(); ctx.moveTo(bx, by); ctx.quadraticCurveTo(bx + bl/2, by + 0.04, Math.min(L1 - 0.1, bx + bl), by - 0.01); ctx.stroke(); }
+      ctx.fillStyle = '#2f1e15'; ctx.beginPath(); ctx.ellipse(-0.45, T*0.45, 0.09, 0.07, 0, 0, 7); ctx.fill();   /* nod */
+      ctx.strokeStyle = '#573724'; ctx.lineWidth = 0.09; ctx.beginPath(); ctx.moveTo(0.3, T*0.8); ctx.lineTo(0.45, T - 0.32); ctx.stroke();   /* ciot de creanga */
+      endFace(L1, T/2, 0.2, -T/2);
+      cap(-0.12, T - 0.02, 1.2, 0.22);
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.ellipse(0.45, T - 0.36, 0.09, 0.06, 0, 0, 7); ctx.fill();
+    }
+    ctx.fillStyle = '#f4f7fd'; ctx.beginPath(); ctx.ellipse(-0.2, 0, 1.45, 0.11, 0, 0, 7); ctx.fill();    /* zapada adunata la baza */
   },
-  /* animalele de pe partie: desenate cu fata spre dreapta, intoarse dupa directia de mers */
   lamb: function(o){
     shadow(0.62); critFlip(o);
     var b = critBob(o), sw = o.st === 'go' ? Math.sin(clock*13 + o.id)*0.09 : 0, i, g;
@@ -3202,21 +3229,43 @@ var SPR = {
     ctx.beginPath(); ctx.moveTo(-0.1, -0.05); ctx.lineTo(0.08, -0.5); ctx.lineTo(0.42, -0.82); ctx.moveTo(0.08, -0.5); ctx.lineTo(-0.3, -0.78); ctx.stroke();
     ctx.lineWidth = 0.07; ctx.beginPath(); ctx.moveTo(0.25, -0.66); ctx.lineTo(0.5, -0.6); ctx.moveTo(-0.14, -0.66); ctx.lineTo(-0.16, -0.92); ctx.moveTo(-0.38, -0.05); ctx.lineTo(-0.52, -0.36); ctx.stroke();
   },
-  pebble: function(){
+  pebble: function(o){
     shadow(0.62);
-    ctx.fillStyle = '#565d85'; ctx.beginPath(); ctx.moveTo(-0.58, 0); ctx.lineTo(-0.42, -0.34); ctx.lineTo(-0.08, -0.46); ctx.lineTo(0.18, -0.3); ctx.lineTo(0.26, 0); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#3f4570'; ctx.beginPath(); ctx.moveTo(0.08, 0); ctx.lineTo(0.2, -0.26); ctx.lineTo(0.44, -0.3); ctx.lineTo(0.6, 0); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#eef3fb'; ctx.beginPath(); ctx.moveTo(-0.42, -0.34); ctx.lineTo(-0.08, -0.46); ctx.lineTo(0.18, -0.3); ctx.lineTo(-0.1, -0.3); ctx.closePath(); ctx.fill();
+    boulder(-0.18, 0, 0.42, ((o && o.id) || 0) + 2); boulder(0.32, 0, 0.27, ((o && o.id) || 0) + 5);
   },
-  rock: function(){
-    shadow(1.15);
-    ctx.fillStyle = '#565d85'; ctx.beginPath(); ctx.moveTo(-1.05,0); ctx.lineTo(-0.8,-0.85); ctx.lineTo(-0.15,-1.35);
-    ctx.lineTo(0.65,-1.05); ctx.lineTo(1.05,0); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#3f4570'; ctx.beginPath(); ctx.moveTo(0.1,0); ctx.lineTo(-0.15,-1.35); ctx.lineTo(0.65,-1.05); ctx.lineTo(1.05,0); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#eef3fb'; ctx.beginPath(); ctx.moveTo(-0.8,-0.85); ctx.lineTo(-0.15,-1.35); ctx.lineTo(0.65,-1.05);
-    ctx.lineTo(0.3,-0.82); ctx.lineTo(-0.1,-1.0); ctx.lineTo(-0.45,-0.7); ctx.closePath(); ctx.fill();
+  rock: function(o){                                       /* bolovani rotunjiti, pe jumatate ingropati, cu caciula groasa de zapada */
+    var id = (o && o.id) || 0, v = id % 3;
+    shadow(1.2);
+    if (v === 0) boulder(0, 0, 1.0, id);
+    else if (v === 1){ boulder(0.28, 0, 0.88, id); boulder(-0.62, 0, 0.5, id + 3); }
+    else { boulder(-0.5, 0, 0.62, id + 1); boulder(0.52, 0, 0.7, id + 4); boulder(0.02, 0, 0.42, id + 7); }
   }
 };
+function boulder(x, y, k, sd){                             /* un bolovan: k = jumatatea latimii, in metri */
+  var h1 = hash2(sd, 91), h2 = hash2(sd, 92), h3 = hash2(sd, 93), g, i;
+  var tl = -0.55 - 0.25*h1, tr = 0.35 + 0.35*h2, top = -1.12 - 0.3*h3, fl = h1 < 0.5 ? -1 : 1;
+  ctx.save(); ctx.translate(x, y); ctx.scale(k*fl, k);
+  function shape(){ ctx.beginPath(); ctx.moveTo(-1.02, 0); ctx.bezierCurveTo(-1.12, -0.45, -0.95, top*0.8, tl, top*0.95);
+    ctx.bezierCurveTo(tl + 0.3, top*1.06, tr - 0.25, top*1.04, tr, top*0.88); ctx.bezierCurveTo(1.0, top*0.62, 1.12, -0.4, 1.04, 0); ctx.closePath(); }
+  g = ctx.createLinearGradient(-1, top, 1, 0); g.addColorStop(0, '#9a9da8'); g.addColorStop(0.45, '#6f7280'); g.addColorStop(1, '#3f4250');
+  ctx.fillStyle = g; shape(); ctx.fill();
+  ctx.save(); shape(); ctx.clip();
+  ctx.fillStyle = 'rgba(40,42,54,.42)'; ctx.beginPath(); ctx.moveTo(tr*0.5, top); ctx.lineTo(1.2, top*0.5); ctx.lineTo(1.2, 0.1); ctx.lineTo(0.28, 0.1); ctx.lineTo(0.5, top*0.45); ctx.closePath(); ctx.fill();   /* fata din umbra */
+  ctx.fillStyle = 'rgba(176,178,188,.35)'; ctx.beginPath(); ctx.moveTo(-0.95, -0.1); ctx.lineTo(-0.8, top*0.6); ctx.lineTo(-0.35, top*0.5); ctx.lineTo(-0.5, -0.05); ctx.closePath(); ctx.fill();        /* fata luminata */
+  ctx.strokeStyle = 'rgba(28,30,40,.55)'; ctx.lineWidth = 0.035; ctx.lineCap = 'round';                   /* crapaturi */
+  ctx.beginPath(); ctx.moveTo(-0.3, top*0.55); ctx.lineTo(-0.12, top*0.32); ctx.lineTo(-0.28, -0.05); ctx.moveTo(-0.12, top*0.32); ctx.lineTo(0.3, top*0.25);
+  ctx.moveTo(0.55, top*0.5); ctx.lineTo(0.7, -0.1); ctx.stroke();
+  ctx.fillStyle = 'rgba(30,32,42,.35)'; for (i=0;i<6;i++){ ctx.beginPath(); ctx.arc(-0.8 + 1.6*hash2(sd + i, 94), top*0.5*hash2(sd + i, 95) - 0.05, 0.03 + 0.03*hash2(sd + i, 96), 0, 7); ctx.fill(); }
+  var sy = top*(0.42 + 0.14*h2);                                                                          /* zapada de deasupra: marginea de jos e neregulata si lasa umbra */
+  ctx.fillStyle = '#aebcde'; ctx.beginPath(); ctx.moveTo(-1.2, top*1.2); ctx.lineTo(1.2, top*1.2); ctx.lineTo(1.2, top*0.9);
+  ctx.bezierCurveTo(0.75, top*0.78, 0.4, top*0.6, 0, sy*1.0); ctx.bezierCurveTo(-0.3, sy*1.25, -0.7, sy*0.75, -1.2, sy*0.85); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(-1.2, top*1.2); ctx.lineTo(1.2, top*1.2); ctx.lineTo(1.2, top*0.9 - 0.07);
+  ctx.bezierCurveTo(0.75, top*0.78 - 0.07, 0.4, top*0.6 - 0.07, 0, sy*1.0 - 0.07); ctx.bezierCurveTo(-0.3, sy*1.25 - 0.07, -0.7, sy*0.75 - 0.07, -1.2, sy*0.85 - 0.07); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(174,188,222,.5)'; ctx.beginPath(); ctx.ellipse(0.25, top*0.82, 0.4, 0.12, 0.45, 0, 7); ctx.fill();   /* partea din umbra a zapezii */
+  ctx.restore();
+  ctx.fillStyle = '#f4f7fd'; ctx.beginPath(); ctx.ellipse(0, 0.01, 1.12, 0.1, 0, 0, 7); ctx.fill();       /* zapada adunata la baza */
+  ctx.restore();
+}
 function drawRacer(r, front){
   var d = r.def, lean = clamp(r.vx*0.05, -0.52, 0.52), wob = r.stun > 0 ? Math.sin(r.stun*40)*0.12 : 0;
   if (front){ ctx.translate(0, 0.3); if (r.bow) ctx.scale(1 + 0.1*r.bow, 1 - 0.34*r.bow); }
