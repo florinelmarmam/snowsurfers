@@ -34,6 +34,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .hudrow{display:flex;justify-content:space-between;align-items:flex-end;gap:16px}
 .place{font-family:var(--font-display);font-weight:800;font-size:44px;line-height:.9;letter-spacing:-.02em}
 .place small{font-size:18px;font-weight:500;opacity:.8;margin-left:2px}
+.place small.lbl{margin:0 6px 0 0}
 .stats{text-align:right;font-variant-numeric:tabular-nums;font-weight:600;font-size:15px;line-height:1.35}
 .stats b{font-family:var(--font-display);font-weight:800;font-size:24px}
 #bar{position:relative;height:6px;border-radius:3px;background:rgba(20,26,51,.45)}
@@ -187,7 +188,7 @@ button:disabled{opacity:.45;cursor:default}
 
   <div id="hud" hidden>
     <div class="hudrow">
-      <div class="place"><span id="place">1</span><small id="placeOf">/4</small></div>
+      <div class="place"><small class="lbl">Locul</small><span id="place">1</span><small id="placeOf"> din 4</small></div>
       <div class="stats"><b id="speed">0</b> km/h<br><span id="time">0,0 s</span></div>
     </div>
     <div id="bar"></div>
@@ -1071,7 +1072,41 @@ function makeRacer(d, x){
   return {id:0, def:d, x:x, z:0, v:0, vx:0, y:0, vy:0, boost:0, stun:0, finished:false, time:0,
     top: 37 + d.st.v*1.3, heat:0, cook:0, hlock:false, dmg:0, dmgDir:1, brk:0, fix:false, thr:false, skill:1, lane:x*0.9, trail:[], lastTrail:0, walk:false, slip:0, slipDir:1, lapN:1};
 }
+/* ---------- vremea ----------
+   Vremea e o functie de distanta pe traseu, nu de timp: toti concurentii au aceeasi vreme in acelasi loc.
+   O stare = [ninsoare, ceata, nori, intuneric], fiecare intre 0 si 1. Cursa porneste cu o stare aleasa la intamplare
+   si trece prin 1-3 schimbari, fiecare intinsa pe WX_LEN metri. Nu ninge in fiecare cursa.
+   Efecte in cursa: ninsoarea scade aderenta si putin viteza maxima; ceata si ninsoarea scurteaza distanta la care se vad obstacolele (si pentru adversari). */
+var WX_P = {senin:[0,0,0,0], nori:[0,0,0.75,0.22], fulgi:[0.45,0.1,0.6,0.15], ninsoare:[1,0.35,0.95,0.38], ceata:[0,1,0.5,0.12], amurg:[0,0,0.25,0.5]};
+var WX_SAY = {senin:'Se înseninează', nori:'Se înnorează', fulgi:'Începe să ningă', ninsoare:'Ninge des!', ceata:'Se lasă ceața', amurg:'Se întunecă'};
+var WX_LEN = 140, wxKeys = [{z:-1e9, k:'senin'}], wxI = 0, WX = [0.18, 0, 0, 0], WX_MENU = [0.18, 0, 0, 0];
+function wxBuild(){
+  var r = rngMake(mode === 'multi' ? MAP.seed*7 + laps : Math.floor(Math.random()*1e9)), names = ['senin','senin','senin','senin','nori','nori','nori','fulgi','ceata','ceata','amurg'];
+  var k = names[Math.floor(r()*names.length)], n = 1 + Math.floor(r()*3), i, all = ['senin','nori','fulgi','ninsoare','ceata','amurg'];
+  wxKeys = [{z:-1e9, k:k}]; wxI = 0;
+  for (i=0;i<n;i++){
+    var nk; do { nk = all[Math.floor(r()*all.length)]; } while (nk === k);
+    k = nk; wxKeys.push({z:L*(0.12 + 0.8*(i + 0.2 + 0.6*r())/n), k:k});
+  }
+}
+function wxAt(z){
+  var i = 0; while (i + 1 < wxKeys.length && z >= wxKeys[i+1].z - WX_LEN) i++;
+  var b = WX_P[wxKeys[i].k]; if (i === 0) return b;
+  var u = clamp((z - (wxKeys[i].z - WX_LEN))/WX_LEN, 0, 1); if (u >= 1) return b;
+  var a = WX_P[wxKeys[i-1].k]; u = u*u*(3 - 2*u);
+  return [a[0] + (b[0]-a[0])*u, a[1] + (b[1]-a[1])*u, a[2] + (b[2]-a[2])*u, a[3] + (b[3]-a[3])*u];
+}
+function wxFog(w){ return Math.min(1, w[1] + 0.3*w[0]); }
+function wxStep(){                                   /* vremea vazuta de jucator + anuntul la fiecare schimbare */
+  if (state !== 'race' && state !== 'finish'){ WX = WX_MENU; return; }
+  WX = wxAt(player.z);
+  while (wxI + 1 < wxKeys.length && player.z >= wxKeys[wxI+1].z - WX_LEN){ wxI++; if (state === 'race' && !player.finished) toast(WX_SAY[wxKeys[wxI].k] + '.'); }
+  var g = Math.max(WX[2]*0.8, WX[1], WX[0]*0.8);
+  FOG[0] = 226 + (186-226)*g; FOG[1] = 190 + (192-190)*g; FOG[2] = 205 + (210-205)*g;
+  VIS = DRAW*(1 - 0.55*wxFog(WX));
+}
 function clearRaceFx(){
+  wxBuild();
   clock = 0; particles = []; finishOrder = []; shake = 0; fx = []; ahead = {}; sideT = {}; chaseT = {}; cer = null;
   ribbonCut = false; ribbonT = 0; archShake = 0; shoveT = {}; shoveCd = {};
   camX = player.x; camZ = -CAM_BACK;
@@ -1096,7 +1131,7 @@ function rebuildDots(){
     var el = document.createElement('i'); el.style.background = r.def.scarf; if (r === player) el.className = 'me';
     bar.appendChild(el); return el;
   });
-  document.getElementById('placeOf').textContent = '/' + racers.length;
+  document.getElementById('placeOf').textContent = ' din ' + racers.length;
 }
 function ranking(){
   return racers.slice().sort(function(a,b){
@@ -1824,7 +1859,8 @@ function stepRacer(r, steer, dt){
     if (r.heat >= 1){ r.heat = 1; r.cook = 2.6; r.hlock = true; r.thr = false; burst(r, 10); emote(r, 'rant'); r.emoCd = 4; if (r === player){ toast('S-a încins sania!'); shake = reduceMotion ? 0 : 0.2; } }
   }
   if (!r.thr){ r.heat = Math.max(0, r.heat - dt/4.5); if (r.heat < 0.35 && r.cook <= 0) r.hlock = false; }
-  vmax *= 1 - 0.3*r.dmg;
+  var wz = wxAt(r.z);
+  vmax *= (1 - 0.3*r.dmg)*(1 - 0.06*wz[0]);                   /* prin ninsoare sania merge putin mai incet */
   if (r.dmg > 0.6 && r.y === 0) steer = clamp(steer + r.dmgDir*0.15*(r.dmg - 0.6)/0.4, -1, 1);
   var bwl = bowlK(r.z), hwz = bowlEdge(r.z), offTrack = Math.abs(d) > hwz;
   if (offTrack) vmax = 10 + st.r*1.5;
@@ -1843,7 +1879,7 @@ function stepRacer(r, steer, dt){
   else if (r.v < vmax) r.v = Math.min(vmax, r.v + (r.boost > 0 ? 22 : (r.thr ? 14 : 4.5 + st.a*0.9))*dt);
   else r.v = Math.max(vmax, r.v - (r.finished ? 16 : (offTrack ? 30 : 5))*dt - (r.v-vmax)*1.2*dt);
   var vxT = steer * (4.6 + st.g*0.8 + r.v*(0.10 + 0.013*st.g));
-  r.vx += (vxT - r.vx) * Math.min(1, (r.y > 0 ? 2.5 : (6 + st.g)*(1 - 0.4*clamp((r.v - 30)/22, 0, 1)))*dt);    /* la viteza mare sania derapeaza */
+  r.vx += (vxT - r.vx) * Math.min(1, (r.y > 0 ? 2.5 : (6 + st.g)*(1 - 0.4*clamp((r.v - 30)/22, 0, 1))*(1 - 0.3*wz[0]))*dt);    /* la viteza mare sania derapeaza */
   r.x += r.vx*dt; r.z += r.v*dt;
   if (bwl && r.y === 0) r.x -= 6*bowlSlope(r.x, r.z)*dt;        /* peretele trage sania inapoi spre fund, cu atat mai tare cu cat e mai sus */
   if (r.y > 0){
@@ -2097,7 +2133,7 @@ function aiPlan(r){
   if (r.heat >= lim) r.aiB = false; else if (r.heat < 0.1 && hash2(Math.floor(clock*1.5), r.id + 11) < D.bp) r.aiB = true;
 }
 function aiSteer(r){
-  var look = 16 + r.v*0.65, target = center(r.z + r.v*0.4) + r.lane, i;
+  var look = (16 + r.v*0.65)*(1 - 0.4*wxFog(wxAt(r.z))), target = center(r.z + r.v*0.4) + r.lane, i;
   for (i=0;i<ices.length;i++){
     var ic = ices[i];
     if (ic.z + ic.len > r.z && ic.z - r.z < 55 && Math.abs(ic.off - r.lane) < 5.5){
@@ -2479,7 +2515,7 @@ function resize(){
   cv.width = Math.round(W*DPR); cv.height = Math.round(H*DPR);
   F0 = 0.9*H; F = F0; HOR = 0.3*H;
   flakes = [];
-  for (var i=0;i<(reduceMotion?0:70);i++) flakes.push({x:Math.random()*W, y:Math.random()*H, s:0.6+Math.random()*1.6});
+  for (var i=0;i<(reduceMotion?0:240);i++) flakes.push({x:Math.random()*W, y:Math.random()*H, s:0.6+Math.random()*1.6});
 }
 (function(){
   var r = rngMake(77);
@@ -2511,7 +2547,8 @@ function hiddenAt(p){ return skyOn && p.y > sky[Math.max(0, Math.min(sky.length-
 function mix(a,b,t){ return 'rgb(' + Math.round(a[0]+(b[0]-a[0])*t) + ',' + Math.round(a[1]+(b[1]-a[1])*t) + ',' + Math.round(a[2]+(b[2]-a[2])*t) + ')'; }
 var NARB = [110,124,180], OFFSNOW = [200,210,239], UP_A = [246,226,214], UP_B = [238,212,200], SLICK = [70,92,150], DRIFT = [255,255,255];
 var SNOW_A = [240,245,252], SNOW_B = [224,233,248], FOG = [226,190,205], BANK = [168,184,224], ICE = [150,214,240];
-function fogT(dz){ return Math.pow(clamp(dz/DRAW, 0, 1), 1.6); }
+var VIS = DRAW;                                      /* pana unde se vede: scade la ceata si ninsoare */
+function fogT(dz){ return Math.pow(clamp(dz/VIS, 0, 1), 1.6); }
 
 function quad(z0, z1, xl0, xr0, xl1, xr1, fill){
   var d0 = z0 - camZ, d1 = z1 - camZ;
@@ -2611,15 +2648,28 @@ function behindRock(o){                            /* decorul de pe margine, asc
   return false;
 }
 function drawSky(){
-  var g = ctx.createLinearGradient(0,0,0,HOR);
+  var g = ctx.createLinearGradient(0,0,0,HOR), cl = WX[2], fv = wxFog(WX), i, mx = W*0.78, my = HOR*0.3, mr = Math.max(9, H*0.022);
   g.addColorStop(0,'#1b2350'); g.addColorStop(0.55,'#5a4a86'); g.addColorStop(0.86,'#e58f7f'); g.addColorStop(1,'#ffd08a');
   ctx.fillStyle = g; ctx.fillRect(0,0,W,HOR+2);
-  ctx.fillStyle = 'rgba(255,255,255,.75)';
-  for (var i=0;i<40;i++){
+  ctx.fillStyle = 'rgba(255,255,255,' + (0.75*(1 - cl)).toFixed(3) + ')';
+  for (i=0;i<40;i++){
     var sx = hash2(i,1)*W, sy = hash2(i,2)*HOR*0.55, sr = 0.6 + hash2(i,3)*0.9;
     ctx.fillRect(sx, sy, sr, sr);
   }
-  ctx.fillStyle = '#fff1d0'; ctx.beginPath(); ctx.arc(W*0.78, HOR*0.3, Math.max(9, H*0.022), 0, 7); ctx.fill();
+  if (cl < 0.5){                                              /* cer senin: halou in jurul discului */
+    g = ctx.createRadialGradient(mx, my, mr*0.6, mx, my, mr*5);
+    g.addColorStop(0, 'rgba(255,236,190,' + (0.55*(1 - cl*2)).toFixed(3) + ')'); g.addColorStop(1, 'rgba(255,236,190,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(mx, my, mr*5, 0, 7); ctx.fill();
+  }
+  ctx.globalAlpha = 1 - 0.8*cl; ctx.fillStyle = '#fff1d0'; ctx.beginPath(); ctx.arc(mx, my, mr, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+  if (cl > 0.01){                                             /* nori: un val cenusiu peste tot cerul, plus cativa nori care trec incet */
+    ctx.fillStyle = 'rgba(98,104,134,' + (0.8*cl).toFixed(3) + ')'; ctx.fillRect(0, 0, W, HOR+2);
+    for (i=0;i<7;i++){
+      var cw = W*(0.28 + 0.22*hash2(i, 61)), cx0 = ((hash2(i, 62)*1.6 + clock*0.004*(1 + i % 3)) % 1.6 - 0.3)*W, cy0 = HOR*(0.1 + 0.55*hash2(i, 63));
+      ctx.fillStyle = (i % 2 ? 'rgba(146,152,178,' : 'rgba(74,80,110,') + (0.6*cl).toFixed(3) + ')';
+      ctx.beginPath(); ctx.ellipse(cx0, cy0, cw, cw*0.16, 0, 0, 7); ctx.ellipse(cx0 + cw*0.35, cy0 - cw*0.07, cw*0.55, cw*0.15, 0, 0, 7); ctx.fill();
+    }
+  }
   var cols = ['#6c5a94','#3c3f78'], hs = [HOR*0.62, HOR*0.4];
   for (var l=0;l<2;l++){
     var span = Math.max(W, 700), shift = -camX*(l?1.6:0.8) - span*0.05;
@@ -2628,6 +2678,7 @@ function drawSky(){
       ctx.lineTo(mounts[l][k][0]*span + shift + (W-span)/2, HOR - mounts[l][k][1]*hs[l]);
     }
     ctx.lineTo(W+50, HOR+2); ctx.closePath(); ctx.fill();
+    if (fv > 0.01){ ctx.fillStyle = 'rgba(' + Math.round(FOG[0]) + ',' + Math.round(FOG[1]) + ',' + Math.round(FOG[2]) + ',' + (fv*(l ? 0.55 : 0.8)).toFixed(3) + ')'; ctx.fillRect(0, 0, W, HOR+2); }   /* ceata inghite muntii, pe cei departati mai mult */
   }
 }
 function drawGround(){
@@ -3309,7 +3360,7 @@ function render(){
   if (shake > 0){ sx = (Math.random()-0.5)*18*shake; sy = (Math.random()-0.5)*18*shake; }
   else if (!reduceMotion && state === 'race' && spdK > 0.6){ var jt = (spdK - 0.6)*4 + (player.thr ? 1.5 : 0); sx = (Math.random()-0.5)*jt; sy = (Math.random()-0.5)*jt; }
   ctx.translate(sx, sy);
-  drawSky(); drawGround();
+  wxStep(); drawSky(); drawGround();
 
   var list = [], i, o;
   for (i=0;i<scenery.length;i++){ o = scenery[i]; if (o.z > camZ+0.8 && o.z < camZ+DRAW) list.push(o); }
@@ -3333,7 +3384,7 @@ function render(){
     var half = (o.kind === 'arch' || o.kind === 'ribbon' ? HW+1 : (o.kind === 'branch' ? o.len + 1 : (o.kind === 'aval' ? o.r + 3 : 4))) * p.s;
     if (p.x + half < -20 || p.x - half > W+20) continue;
     ctx.save();
-    ctx.globalAlpha = clamp((DRAW - p.dz)/70, 0, 1);
+    ctx.globalAlpha = clamp((VIS - p.dz)/(0.26*VIS), 0, 1);
     ctx.translate(p.x, p.y); ctx.scale(p.s, p.s);
     if (o.def){
       if (MAP.bowl && o.y === 0) ctx.rotate(-Math.atan(bowlSlope(o.x, o.z)));
@@ -3364,9 +3415,10 @@ function render(){
     ctx.globalAlpha = clamp(q.life*2, 0, 1); ctx.fillStyle = q.c || '#ffffff';
     ctx.beginPath(); ctx.arc(pp.x, pp.y, Math.max(1.2, 0.13*pp.s)*(q.sz || 1), 0, 7); ctx.fill();
   }
+  if (WX[3] > 0.01){ ctx.fillStyle = 'rgba(12,16,46,' + (0.52*WX[3]).toFixed(3) + ')'; ctx.fillRect(-20, -20, W+40, H+40); }   /* se intuneca */
   ctx.globalAlpha = 0.8; ctx.fillStyle = '#ffffff';
-  var sp = state === 'race' ? player.v : 4;
-  for (i=0;i<flakes.length;i++){
+  var sp = state === 'race' ? player.v : 4, nfl = Math.min(flakes.length, Math.round(WX[0]*240));
+  for (i=0;i<nfl;i++){
     var f = flakes[i];
     var dx = (f.x - W/2)/W, dy = (f.y - HOR)/H;
     f.x += dx*sp*0.5*f.s + 0.3; f.y += (0.8 + dy*sp*0.6)*f.s;
@@ -3429,7 +3481,7 @@ function frame(t){
   if (state === 'done') cerTick(dt);
   requestAnimationFrame(frame);
 }
-window.__game = {gorges:function(){ return MAP.gorge; }, get obs(){ return obstacles; }, get razz(){ return razzBuf ? razzBuf.duration : 0; }, get crit(){ return critters; }, get ices(){ return ices; }, get wind(){ return wind ? {on:wind.on, air:wind.air.g.gain.value, run:wind.run.g.gain.value, roar:wind.roar.g.gain.value} : null; }, emote:function(i,t){ emote(racers[i],t); }, get cer(){ return cer; }, cx:function(z){ return center(z); }, setTrack:function(a,b){ setTrack(a,b,false); }, get branches(){ return branches.map(function(b){ return [Math.round(b.z), +((b.x0+b.x1)/2).toFixed(1)]; }); }, get track(){ return {map:mapIdx, laps:laps, L:L, LAP:LAP, obs:obstacles.length, traps:traps.map(function(t){ return [t.kind, Math.round(t.z), +t.x.toFixed(1)]; }), hills:MAP.hills}; },get racers(){ return racers; }, get mp(){ return {mode:mode, phase:mpPhase, net:netState, peers:mpPeers().length, joined:joined, locked:locked, host:amHost()}; },get state(){ return state; }, get player(){ return player; }, toLaunch:toLaunch, push:push, knock:function(i,d){ knockOff(racers[i], d||1); }, jump:function(){ jump(player); }};
+window.__game = {setWx:function(k){ wxKeys = [{z:-1e9, k:k}]; wxI = 0; }, get wx(){ return wxKeys.map(function(q){ return [Math.round(q.z), q.k]; }); }, gorges:function(){ return MAP.gorge; }, get obs(){ return obstacles; }, get razz(){ return razzBuf ? razzBuf.duration : 0; }, get crit(){ return critters; }, get ices(){ return ices; }, get wind(){ return wind ? {on:wind.on, air:wind.air.g.gain.value, run:wind.run.g.gain.value, roar:wind.roar.g.gain.value} : null; }, emote:function(i,t){ emote(racers[i],t); }, get cer(){ return cer; }, cx:function(z){ return center(z); }, setTrack:function(a,b){ setTrack(a,b,false); }, get branches(){ return branches.map(function(b){ return [Math.round(b.z), +((b.x0+b.x1)/2).toFixed(1)]; }); }, get track(){ return {map:mapIdx, laps:laps, L:L, LAP:LAP, obs:obstacles.length, traps:traps.map(function(t){ return [t.kind, Math.round(t.z), +t.x.toFixed(1)]; }), hills:MAP.hills}; },get racers(){ return racers; }, get mp(){ return {mode:mode, phase:mpPhase, net:netState, peers:mpPeers().length, joined:joined, locked:locked, host:amHost()}; },get state(){ return state; }, get player(){ return player; }, toLaunch:toLaunch, push:push, knock:function(i,d){ knockOff(racers[i], d||1); }, jump:function(){ jump(player); }};
 resetRace(); resize(); drawPortraits();
 requestAnimationFrame(frame);
 })();
