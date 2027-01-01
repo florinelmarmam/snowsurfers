@@ -140,38 +140,53 @@ def render(obj, path):
     bg = Image.new('RGBA', im.size, (226, 233, 248, 255)); bg.alpha_composite(im); bg.resize((im.size[0]*(3 if PREV else 1), im.size[1]*(3 if PREV else 1))).save(path.replace('.png', '_pe_zapada.png'))
     return os.path.getsize(path)
 
-def render_sky(kind, path, W=768, H=480):
-    """cer de amurg calculat: 0 = senin (stele, luna, cativa nori subtiri), 1 = pe jumatate innorat, 2 = acoperit"""
-    y = ((np.arange(H) + 0.5)/H).astype(np.float32); x = ((np.arange(W) + 0.5)/W).astype(np.float32); X, Y = np.meshgrid(x, y)
-    stops = [(0, (0.075, 0.10, 0.27)), (0.28, (0.22, 0.20, 0.45)), (0.5, (0.50, 0.34, 0.56)), (0.68, (0.88, 0.52, 0.50)), (0.85, (1.0, 0.74, 0.50)), (1.0, (1.0, 0.84, 0.6))]
-    col = np.zeros((H, W, 3), np.float32)
+def _grad(Y, stops):
+    col = np.zeros(Y.shape + (3,), np.float32)
     for (a0, c0), (a1, c1) in zip(stops[:-1], stops[1:]):
         t = np.clip((Y - a0)/(a1 - a0), 0, 1)[..., None]; m = ((Y >= a0) & (Y <= a1 + 1e-6))[..., None]
         col = np.where(m, np.array(c0, np.float32)*(1 - t) + np.array(c1, np.float32)*t, col)
-    col *= (0.96 + 0.08*fbm(np.stack([X*3, Y*3, X*0], -1), 3))[..., None]
-    rs = np.random.RandomState(5); stars = np.zeros((H, W), np.float32)                      # stele, mai dese si mai luminoase sus
-    for _ in range(420):
-        sx, sy = rs.randint(1, W-1), int(rs.rand()**1.6*H*0.45); b = rs.rand()**3*0.9 + 0.1
-        stars[sy, sx] += b; stars[sy, sx+1] += b*0.3; stars[sy+1, sx] += b*0.3; stars[sy, sx-1] += b*0.3; stars[max(0, sy-1), sx] += b*0.3
-    mx, my, mr = 0.78, 0.30, 0.034                                                           # luna: disc cu pete, halou larg
-    dm = np.sqrt(((X - mx)*W/H)**2 + (Y - my)**2)
-    disc = sstep(mr, mr*0.93, dm); tex = 0.82 + 0.28*fbm(np.stack([X*38, Y*24, X*0 + 3], -1), 4) - 0.1*dm/mr
-    halo = 0.55*np.exp(-dm/0.05) + 0.25*np.exp(-dm/0.16)
-    u = (X - 0.5)/(1.18 - Y); v = 1/(1.18 - Y)                                               # norii stau pe un plan care fuge spre orizont
-    P = np.stack([u*2.2 + 3.1, v*1.6, u*0 + kind*5.7], -1)
-    dens = fbm(P, 5) + 0.35*fbm(P*3.1 + 9, 3) - 0.17
-    thr = (0.62, 0.47, 0.1)[kind]; c = sstep(thr, thr + (0.22, 0.2, 0.26)[kind], dens)
-    below = fbm(np.stack([u*2.2 + 3.1, (v + 0.10)*1.6, u*0 + kind*5.7], -1), 5) + 0.35*fbm(np.stack([u*2.2 + 3.1, (v + 0.10)*1.6, u*0 + kind*5.7], -1)*3.1 + 9, 3) - 0.17
-    lit = np.clip((dens - below)*5 + 0.5, 0, 1)*sstep(0.15, 0.7, Y)*(0.45 if kind == 2 else 1)                          # burta norilor prinde lumina apusului
-    dark = np.array([0.16, 0.17, 0.30], np.float32)*(0.8 + 0.5*Y[..., None]); warm = np.array([0.95, 0.55, 0.45], np.float32); mid = np.array([0.42, 0.36, 0.52], np.float32)
-    cc = dark*(1 - lit[..., None]) + (mid*(1 - Y[..., None]) + warm*Y[..., None])*lit[..., None]
-    cc = cc*(0.85 + 0.3*fbm(P*6 + 2, 3))[..., None]
-    moonk = (1.0, 0.75, 0.12)[kind]
-    sky = col + (stars*(kind < 2)*(1 - c)*(1 - 0.9*sstep(0.25, 0.5, Y)))[..., None] + (halo*moonk)[..., None]*np.array([1.0, 0.93, 0.78], np.float32)
-    sky = sky*(1 - disc[..., None]) + disc[..., None]*(tex[..., None]*np.array([1.0, 0.95, 0.82], np.float32))
-    if kind == 2: sky = sky*0.55 + np.array([0.22, 0.23, 0.33], np.float32)*0.45
-    out = sky*(1 - c[..., None]*(0.96 if kind else 0.8)) + cc*c[..., None]*(0.96 if kind else 0.8)
-    out = out + (halo*moonk*0.35*c)[..., None]*np.array([1.0, 0.93, 0.8], np.float32)      # luna lumineaza norii din jur
+    return col
+def _clouds(X, Y, seed, su, sv, dv=0.0):
+    """nori pe un plan care fuge spre orizont; su, sv = cat de intinsi sunt pe latime si in adancime"""
+    u = (X - 0.5)/(1.18 - Y); v = 1/(1.18 - Y) + dv; P = np.stack([u*su + 3.1, v*sv, u*0 + seed], -1)
+    return fbm(P, 5) + 0.35*fbm(P*3.1 + 9, 3) - 0.17, P
+def render_sky(kind, path, W=768, H=480):
+    """cer calculat, in patru feluri: day = senin de zi, sunset = apus, over = innorat laptos, storm = intunecat, de ninsoare.
+       In joc muntii acopera jumatatea de jos a imaginii, deci ce conteaza e in jumatatea de sus."""
+    y = ((np.arange(H) + 0.5)/H).astype(np.float32); x = ((np.arange(W) + 0.5)/W).astype(np.float32); X, Y = np.meshgrid(x, y)
+    A = lambda *c: np.array(c, np.float32)
+    mx, my = 0.78, 0.30; dm = np.sqrt(((X - mx)*W/H)**2 + (Y - my)**2)
+    if kind == 'day':
+        out = _grad(Y, [(0, (0.07, 0.27, 0.66)), (0.35, (0.20, 0.47, 0.84)), (0.7, (0.50, 0.72, 0.94)), (1, (0.80, 0.90, 0.98))])
+        out *= (0.97 + 0.06*fbm(np.stack([X*3, Y*3, X*0], -1), 3))[..., None]
+        d, P = _clouds(X, Y, 1.3, 0.9, 5.0); c = sstep(0.55, 0.9, d)*0.55                                     # cativa nori subtiri, intinsi
+        out = out*(1 - c[..., None]) + A(1, 1, 1)*c[..., None]
+        halo = 0.9*np.exp(-dm/0.035) + 0.35*np.exp(-dm/0.13) + 0.12*np.exp(-dm/0.4)                           # soarele de iarna, cu stralucire larga
+        out = out + halo[..., None]*A(1.0, 0.97, 0.88); out = np.where((dm < 0.03)[..., None], A(1, 1, 0.96), out)
+    elif kind == 'sunset':
+        out = _grad(Y, [(0, (0.13, 0.13, 0.40)), (0.25, (0.36, 0.22, 0.55)), (0.45, (0.80, 0.36, 0.52)), (0.62, (1.0, 0.52, 0.34)), (0.8, (1.0, 0.72, 0.38)), (1, (1.0, 0.88, 0.58))])
+        d, P = _clouds(X, Y, 4.4, 0.8, 4.2); c = sstep(0.38, 0.62, d)
+        d2, _ = _clouds(X, Y, 4.4, 0.8, 4.2, 0.09); lit = np.clip((d - d2)*6 + 0.55, 0, 1)                    # burta norilor, aprinsa de soarele de sub orizont
+        fire = A(1.0, 0.36, 0.42)*(1 - Y[..., None]) + A(1.0, 0.62, 0.20)*Y[..., None]
+        cc = A(0.30, 0.18, 0.42)*(1 - lit[..., None]) + fire*lit[..., None]*1.08
+        cc *= (0.85 + 0.3*fbm(P*5 + 2, 3))[..., None]
+        wisp = sstep(0.5, 0.8, _clouds(X, Y, 8.1, 0.5, 7.0)[0])*0.45                                          # dare subtiri, roz
+        out = out*(1 - wisp[..., None]) + A(1.0, 0.62, 0.66)*wisp[..., None]
+        out = out*(1 - c[..., None]*0.95) + cc*c[..., None]*0.95
+    elif kind == 'over':
+        out = _grad(Y, [(0, (0.56, 0.60, 0.67)), (0.5, (0.70, 0.73, 0.78)), (1, (0.84, 0.85, 0.87))])
+        d, P = _clouds(X, Y, 2.2, 1.6, 2.0); c = sstep(0.2, 0.75, d)
+        d2, _ = _clouds(X, Y, 2.2, 1.6, 2.0, 0.12); lit = np.clip((d2 - d)*4 + 0.5, 0, 1)
+        cc = A(0.40, 0.43, 0.50)*(1 - lit[..., None]) + A(0.80, 0.82, 0.86)*lit[..., None]
+        out = out*(1 - c[..., None]*0.7) + cc*c[..., None]*0.7
+        out = out + (0.12*np.exp(-dm/0.25))[..., None]*A(1, 0.98, 0.94)                                       # soarele se ghiceste in spatele plafonului
+    else:
+        out = _grad(Y, [(0, (0.05, 0.08, 0.15)), (0.5, (0.12, 0.17, 0.26)), (1, (0.30, 0.35, 0.44))])
+        d, P = _clouds(X, Y, 6.6, 1.3, 1.8); d2, _ = _clouds(X, Y, 6.6, 1.3, 1.8, 0.14)
+        body = sstep(0.2, 0.8, d); lit = np.clip((d2 - d)*9 + 0.4, 0, 1)
+        cc = A(0.03, 0.05, 0.10)*(1 - lit[..., None]) + A(0.55, 0.62, 0.72)*lit[..., None]                    # nori grei, cu margini mai luminoase
+        cc *= (0.8 + 0.4*fbm(P*4 + 1, 3))[..., None]
+        out = out*(1 - body[..., None]*0.92) + cc*body[..., None]*0.92
     Image.fromarray((np.clip(out, 0, 1)*255 + 0.5).astype(np.uint8), 'RGB').save(path, quality=82, optimize=True)
     return os.path.getsize(path)
 
@@ -184,8 +199,9 @@ OBJ = {
                             ((-0.36, 0.98, 0), (0.02, 0, 1), 0.82, 0.34), ((0.4, 1.0, 0), (0.08, 0, 1), 0.8, 0.36)], snow=0.35),
     'log2': lambda: Log(14, [((0, 0.47, 0), (1, 0, -0.22), 1.2, 0.5)]),
 }
+SKIES = ['day', 'sunset', 'over', 'storm']
 if __name__ == '__main__':
     dr = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sprites'); os.makedirs(dr, exist_ok=True)
-    for k in (sys.argv[1:] or list(OBJ.keys()) + ['sky0', 'sky1', 'sky2']):
-        if k.startswith('sky'): print(k, render_sky(int(k[3]), os.path.join(dr, k + '.jpg')), 'octeti')
+    for k in (sys.argv[1:] or list(OBJ.keys()) + ['sky' + q for q in SKIES]):
+        if k.startswith('sky'): print(k, render_sky(k[3:], os.path.join(dr, k + '.jpg')), 'octeti')
         else: print(k, render(OBJ[k](), os.path.join(dr, k + '.png')), 'octeti')
