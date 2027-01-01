@@ -128,6 +128,16 @@ ol li span:last-child{margin-left:auto}
 #knob{position:absolute;left:50%;top:50%;width:60px;height:60px;margin:-30px 0 0 -30px;border-radius:50%;
   background:var(--ember);box-shadow:0 4px 0 #a83f12;pointer-events:none}
 .tabs{display:flex;gap:8px}
+#gtRow{display:flex;gap:8px;margin-bottom:10px}
+.gt{flex:1;display:flex;align-items:center;gap:8px;text-align:left;padding:9px 10px;border-radius:14px;border:2px solid transparent;color:#fff;font-family:var(--font-body);cursor:pointer;opacity:.62;min-width:0}
+.gt svg{width:34px;height:34px;flex:none}
+.gt span{display:flex;flex-direction:column;min-width:0}
+.gt b{font-family:var(--font-display);font-size:16px;font-weight:800;line-height:1.1}
+.gt small{font-size:11px;line-height:1.2;opacity:.9}
+#gtRace{background:linear-gradient(135deg,#f26a2e,#c9431a)}
+#gtSurv{background:linear-gradient(135deg,#23a06b,#14705a)}
+.gt[aria-checked="true"]{opacity:1;border-color:#fff;box-shadow:0 4px 0 rgba(0,0,0,.28)}
+.gt:disabled{opacity:.3;cursor:default}
 #menu.help{background:rgba(20,26,51,.9);padding-top:28px;top:0}
 .tabpane{display:flex;flex-direction:column;align-items:flex-start;gap:14px;width:100%}
 .tabpane[hidden]{display:none}
@@ -219,13 +229,19 @@ button:disabled{opacity:.45;cursor:default}
       <button class="seg" id="tabBtnHelp" type="button" role="tab" aria-controls="tabHelp">Instrucțiuni</button>
     </div>
     <div class="tabpane" id="tabPlay" role="tabpanel">
+      <div id="gtRow" role="radiogroup" aria-label="Fel de cursă">
+        <button class="gt" id="gtRace" type="button" role="radio">
+          <svg viewBox="0 0 40 40" aria-hidden="true"><rect x="7" y="4" width="3" height="33" rx="1.5" fill="#fff"/><path d="M10 6h24l-5 8 5 8H10z" fill="#fff"/><path d="M10 6h6v5.3h-6zM22 6h6v5.3h-6zM16 11.3h6v5.4h-6zM28 11.3h3.3l-2.3 3.7 1 1.7h-2zM10 16.7h6V22h-6zM22 16.7h6V22h-6z" fill="#141a33"/></svg>
+          <span><b>Întrecere</b><small>Cursă cu linie de sosire</small></span>
+        </button>
+        <button class="gt" id="gtSurv" type="button" role="radio">
+          <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 35C8 26 4 20 4 13.5 4 8.6 7.8 5 12.3 5c3 0 5.8 1.6 7.7 4.4C21.900 6.600 24.700 5 27.700 5 32.200 5 36 8.600 36 13.500 36 20 32 26 20 35z" fill="#fff"/><circle cx="26" cy="27" r="9" fill="#ffc52e" stroke="#141a33" stroke-width="2"/><circle cx="26" cy="27" r="4.5" fill="none" stroke="#b9790a" stroke-width="2"/></svg>
+          <span><b>Supraviețuire</b><small>Fără sosire: bani, hrană, reparații</small></span>
+        </button>
+      </div>
       <div class="tabs" role="radiogroup" aria-label="Mod de joc">
         <button class="seg" id="modeSingle" type="button" role="radio">Un jucător</button>
         <button class="seg" id="modeMulti" type="button" role="radio">Mai mulți jucători</button>
-      </div>
-      <div class="tabs" id="gtRow" role="radiogroup" aria-label="Fel de cursă">
-        <button class="seg" id="gtRace" type="button" role="radio">Întrecere</button>
-        <button class="seg" id="gtSurv" type="button" role="radio">Supraviețuire</button>
       </div>
       <div class="tabpane" id="trackBox">
         <div class="row" id="mapRow">
@@ -1688,6 +1704,8 @@ function drawSketch(){
 var lapBtns = [], diffBtns = [];
 function trackUi(){
   var canEdit = mode === 'single' || (joined && amHost());
+  $('gtSurv').disabled = mode !== 'single';                /* Supravietuirea e deocamdata doar la un jucator */
+  $('gtRace').setAttribute('aria-checked', surv() ? 'false' : 'true'); $('gtSurv').setAttribute('aria-checked', surv() ? 'true' : 'false');
   $('trackBox').hidden = mode === 'multi' && !joined;
   if ($('trackBox').hidden) return;
   $('mapName').textContent = MAP.name;
@@ -1698,8 +1716,7 @@ function trackUi(){
   if (!MAP.hills.length && !MAP.traps) parts.push('fără urcușuri și capcane');
   $('mapInfo').textContent = parts.join(' · ') + (mode === 'multi' ? (canEdit ? '. Tu alegi harta și turele.' : '. Harta și turele le alege organizatorul.') : '.');
   var sv = surv();
-  $('gtRow').style.display = mode !== 'single' ? 'none' : ''; $('lapRow').style.display = sv ? 'none' : '';
-  $('gtRace').setAttribute('aria-checked', sv ? 'false' : 'true'); $('gtSurv').setAttribute('aria-checked', sv ? 'true' : 'false');
+  $('lapRow').style.display = sv ? 'none' : '';          /* Supravietuirea e deocamdata doar la un jucator */
   if (sv) $('mapInfo').textContent = parts.join(' · ') + '. Fără sosire: rezistă cât mai mult. ' + (survBest ? 'Recordul tău: ' + km(survBest) + '.' : '');
   lapBtns.forEach(function(b, i){ b.disabled = !canEdit; b.setAttribute('aria-checked', i+1 === laps ? 'true' : 'false'); });
   $('diffRow').hidden = mode !== 'single';
