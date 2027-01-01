@@ -1,22 +1,22 @@
-# Derdeluș — document de predare (stare la v1.13 · 01.01.2027)
+# Derdeluș — document de predare (stare la v1.14 · 01.01.2027)
 
 ## Ce este
 Joc original de săniuș pseudo-3D, într-un singur fișier `index.html` (canvas + JavaScript, singura bibliotecă externă e Firebase, pentru multiplayer). Patru personaje: Vulpea, Iepurele, Lupul, Bursucul. Patru trasee, ultimul e „Valea Capcanelor".
 
 - Repo GitHub: `florinelmarmam/snowsurfers`, ramura `main`, fișierul `index.html` din rădăcină.
 - Site (GitHub Pages): https://florinelmarmam.github.io/snowsurfers/ (pentru a ocoli cache-ul: `?v=110`).
-- Versiune publicată: **v1.13** (01.01.2027; commitul e ultimul „v1.13" din `git log main`). Versiuni dinainte: v1.12 (`127a641`), v1.11 (`fbd1589`), v1.10 (`819444e`). Sursa de adevăr e `index.html` din `main`.
+- Versiune publicată: **v1.14** (01.01.2027; commitul e ultimul „v1.14" din `git log main`). Versiuni dinainte: v1.13 (`e3d6f95`), v1.12 (`127a641`), v1.11 (`fbd1589`), v1.10 (`819444e`). Sursa de adevăr e `index.html` din `main`.
 
 ## Reguli de lucru (obligatorii)
 1. **Sunetele se validează întâi ca fișiere .wav trimise în conversație.** Abia după validare intră în `index.html`.
 2. **Jocul rămâne original**: fără nume, personaje, artă sau niveluri din alt joc.
 3. **Nu se publică fără un „Urcă vX pe main" explicit.** După fiecare push se urmărește rularea „pages build and deployment" (`gh run watch`) și se confirmă doar la succes. O dată, la începutul proiectului, rulările au stat blocate 12 ore; cauza a rămas necunoscută.
-4. Eticheta de versiune din meniu (`id="ver"`, format `v1.13 · 01.01.2027`) se crește la fiecare versiune. Verificarea automată de versiune (`verCheck`) citește exact acest format.
+4. Eticheta de versiune din meniu (`id="ver"`, format `v1.14 · 01.01.2027`) se crește la fiecare versiune. Verificarea automată de versiune (`verCheck`) citește exact acest format.
 5. Lucru pe etape: o captură sau o probă înainte de a aplica peste tot, confirmare la fiecare etapă.
 6. Răspunsuri în română, directe; nelămuririle prin formular cu opțiuni. La erori, se verifică întâi codul propriu, cu test, fără presupuneri.
 7. Asistentul nu poate asculta sunetele și nu poate descărca de pe site-uri de sunete sau imagini (rețea restricționată). Sunetele reale le descarcă Florin (folosește `pixabay.com/sound-effects`) și le trimite în conversație.
 
-## Ce există în v1.13
+## Ce există în v1.14
 - **Condus**: avânt la start, salt, frână, reparație din mers cu o apăsare (viteza maximă scade la 80% cât repară), sania stricată trage ușor într-o parte doar peste 60% avarie.
 - **Niveluri de adversari** (doar la un jucător): Fulg (implicit), Remarcabil, Legendar; recorduri separate pe nivel. În multiplayer adversarii folosesc vechile valori (nivel ascuns 3).
 - **Trasee**: ture de 3200/3600/4000/3400 m; obstacole mari la 2/3 din numărul inițial; crenguțe și pietricele care încetinesc cu 35% și pot fi sărite de oricine; câte 3 petice de gheață în plus pe tur; un deal lung în plus pe fiecare traseu. Regulă la toate dealurile: dacă intri în salt la începutul dealului, eviți o parte din încetinire.
@@ -26,6 +26,15 @@ Joc original de săniuș pseudo-3D, într-un singur fișier `index.html` (canvas
 - **Văi în formă de căldare (noi în v1.11)**: trei văi pe fiecare traseu (`bowl` în `MAPS`: început, lungime, începutul și lungimea cheilor). Fundul e mai lat decât pârtia, pereții de zăpadă pot fi urcați cu sania și te aduc înapoi. Două din cele trei văi au **chei**: fundul se îngustează la circa 10 m între pereți de stâncă de 13 m, care nu pot fi trecuți; izbirea de stâncă înseamnă 50% avarie și răsturnare. În chei sunt **avalanșe** care blochează jumătate de pârtie (unele căzute, altele cad când te apropii), iar în jurul lor **tufișuri** care nu pot fi sărite și taie viteza la jumătate. Pe fundul văii sunt mai multe pericole (cu până la 15% mai multe obstacole mari pe tur, plus crenguțe, pietricele și gheață) și câte doi **mistreți** pe vale: cel adormit poate fi sărit, cel treaz nu și atacă o dată. Cheile, avalanșele și tufișurile se deduc din `bowl`, în blocul `MAPS.forEach` de sub tabel. Avalanșa care cade și mistreții sunt locali (un jucător); în multiplayer nu au fost testați.
 - **Vreme (nouă în v1.12)**: șase stări (`WX_P`: senin, nori, fulgi, ninsoare, ceață, amurg), fiecare = [ninsoare, ceață, nori, întuneric]. Cursa pornește cu o stare la întâmplare și trece prin 1–3 schimbări, întinse pe `WX_LEN` metri și anunțate prin mesaj. Vremea e funcție de distanță (`wxAt(z)`), deci aceeași pentru toți în același loc; în multiplayer se alege după traseu și numărul de ture. Efecte: ninsoarea scade răspunsul la viraj cu până la 30% și viteza maximă cu până la 6%; ceața și ninsoarea scurtează distanța de vedere (`VIS`) și distanța la care adversarii văd obstacolele.
 - **Imagini calculate (noi în v1.12)**: stâncile, pietricelele și buștenii, plus patru ceruri (zi senină, apus, înnorat, furtună; `WX_SKY`, `SKY`) sunt imagini, nu desene. Le produce `dev/gen_sprites.py` (forme 3D cu textură, lumină și zăpadă; originale, fără fotografii) în `dev/sprites/`, iar `dev/embed_sprites.py` le pune în `index.html`, în blocul dintre `/*SPRITES-BEGIN*/` și `/*SPRITES-END*/`. Desenele vechi au rămas ca rezervă, dacă imaginile nu se încarcă. Restul decorului (personaje, brazi, munți, om de zăpadă, tufișuri, pereți de stâncă) e tot desenat — Florin a cerut realism și a ales „întâi doar obstacolele", apoi cerul.
+- **Supraviețuire (nouă în v1.14, doar la „Un jucător")**: al doilea fel de cursă, ales din meniu cu butoanele mari „Întrecere" / „Supraviețuire" (`gtype`, `setGtype`, `surv()`). Cursa nu are sosire: traseul se construiește cu `SURV_LAPS` = 30 de ture. Toate cifrele sunt în `SV` și sunt alese de asistent, validate de Florin doar „par bune":
+  - sania se uzează 1% pe km la mers, plus loviturile ca în Întrecere; se repară doar cu bani (10 bani și 25% forță pentru o reparație completă); legatul saniei rupte costă 3 bani și 8% forță și o lasă 70% stricată;
+  - bani (`loot`, `picksBuild`, `survPick`, `SPR.coin`): aur = 2, argint = 1; pe jos, pe margine (1–3 de aur), în aer (doar din săritură, marcați cu halou și săgeți) sau după un obstacol mare; cei luați de un adversar dispar;
+  - forța scade în timp (10 minute de la plin la zero) și la reparat; se reface din tufe cu fructe (`SPR.berry`; vulpe, iepure, bursuc) sau din vânat (vulpe, lup, bursuc: intră cu sania în miel sau mistreț, sunt trântiți și sania ia daune mari) — `DIET`;
+  - iese din cursă (`survOut`) cel căruia i se rupe sania și nu are cu ce s-o lege; clasament după distanță; record pe traseu în `localStorage` (`derdelus.surv.<hartă>`);
+  - vremea se schimbă la 0,9–1,8 km, iar ceața ține cel mult 600 m (ramura `surv()` din `wxBuild`);
+  - adversarii joacă după aceleași reguli, dar nu caută banii și hrana;
+  - **nefăcut**: Supraviețuire în multiplayer (concurs) — cerută de Florin, rămasă ca etapă următoare. Butonul e stins la „Mai mulți jucători".
+  - Atenție la nume: `picks` e lista butoanelor de personaj din meniu; lista de bani se numește `loot` (o coliziune de nume a golit o dată portretele).
 - **Noi în v1.13**:
   - Decor calculat: munții (`mount0`, o imagine colorată după cer pe o pânză ascunsă; `MTINT`, `mntCv`), doi brazi (`fir0/1`), omul de zăpadă, două tufișuri, crenguța, grămada de avalanșă, cabana. Clasele `Fir` și `Scene` și funcțiile `render_mount`, `render_cliff` din `dev/gen_sprites.py`. Imaginile mari sunt salvate cu paletă de 255 de culori.
   - Pereții de stâncă din chei au textură (`cliff.jpg`, `cliffTex(side)`): textura e colorată o singură dată pentru fiecare perete și desenată peste fiecare bucată, până la 120 m. Florin a ales-o știind că încetinește: în `dev/test_fps.js` (browser fără ecran, doar comparație) 41 de cadre/s în chei cu textură, 60 fără. Amestecul „overlay” la fiecare cadru dădea 27 — de evitat.
@@ -56,6 +65,7 @@ Se rulează cu `node dev/<fișier>.js` din rădăcina repo-ului; capturile și f
 - `test_obstacole.js` — capturi de aproape cu cele trei stânci, cei trei bușteni și pietricelele.
 - `gen_sprites.py` (Python cu numpy și Pillow; `PREV=1` pentru previzualizare rapidă; un obstacol durează circa 2 minute) și `embed_sprites.py` — vezi „Imagini calculate".
 - `test_decor.js` (capturi de aproape cu decorul), `test_multi_local.js`, `test_fps.js` — vezi „Noi în v1.13". `sunet_tufis.js` + `render_tufis.js`: proba de sunet a tufișului.
+- `test_supr.js` — Supraviețuire: monede și tufe pe tură, uzură, costul reparației, ieșirea din cursă, portretele din meniu; face capturi.
 - `harness.html` + `render_wav.js` — redau sunetele sintetizate într-un .wav pentru validare. Atenție: `harness.html` conține o copie a funcțiilor de sunet din joc, făcută la v1.9; dacă se schimbă vocile în `index.html`, copia trebuie adusă la zi.
 - `razz.js` — varianta de lucru a sunetului de limbă scoasă (are și forma 4, scoasă din joc).
 - `tongue_original.mp3` — înregistrarea originală, întreagă, de pe Pixabay.
@@ -63,7 +73,7 @@ Se rulează cu `node dev/<fișier>.js` din rădăcina repo-ului; capturile și f
 Fișierele .wav de probă validate în sesiunea veche nu sunt în repo (aproape 10 MB); sunetele validate sunt deja în `index.html`.
 
 ## Ce urmează
-Nu e stabilită o etapă următoare. Direcția cerută de Florin e mai mult realism; următorii candidați ar fi restul decorului desenat (brazi, munți, om de zăpadă, tufișuri, pereții de stâncă), doar la cererea lui.
+Supraviețuire în multiplayer (concurs: câștigă cine rezistă cel mai mult), după ce Florin testează echilibrul la un jucător. Direcția cerută de Florin e mai mult realism; următorii candidați ar fi restul decorului desenat (brazi, munți, om de zăpadă, tufișuri, pereții de stâncă), doar la cererea lui.
 
 ## Deschise / amânate
 - Multiplayerul nu a fost testat pe nicio versiune de la v1.1 încoace.
@@ -79,3 +89,4 @@ Nu e stabilită o etapă următoare. Direcția cerută de Florin e mai mult real
 - v1.12: `index.html` are circa 775 KB (240 KB la v1.11), din cauza imaginilor; neverificat timpul de încărcare pe telefon.
 - v1.12: procentele vremii (aderență, viteză, vizibilitate) sunt alese de asistent; vremea nu are sunet; nu există cer de noapte cu stele.
 - v1.13: `index.html` are circa 1,05 MB; neverificat timpul de încărcare și fluiditatea pe telefon, mai ales în chei.
+- v1.14: echilibrul Supraviețuirii nu e măsurat (cât rezistă adversarii, dacă e prea ușor); sunetul monedei e pus fără .wav de validare, cu acordul lui Florin; „nesfârșit" înseamnă 30 de ture.
