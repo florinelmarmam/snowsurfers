@@ -739,7 +739,7 @@ function sayRazz(kind, vol, shape){
 }
 function razzDur(kind, sh){ return (sh === 1 ? 1.02 : 0.68)/(RAZZ[kind] || 1); }
 var MAPS = [
-  {name:'Derdelușul satului', lap:3200, seed:20261228, amp:[11.5,5.5], per:[140,53], hills:[[1300,90,14,0.75],[1800,35,6]], traps:0, nar:[[900,70],[2500,60]], bowl:[[400,300]], gorge:[[540,110]], aval:[[572,0],[628,1]]},
+  {name:'Derdelușul satului', lap:3200, seed:20261228, amp:[11.5,5.5], per:[140,53], hills:[[1300,90,14,0.75],[1800,35,6]], traps:0, nar:[[900,70],[2500,60]], bowl:[[400,300]], gorge:[[540,110]], aval:[[572,0],[628,1]], bush:[488,646,700]},
   {name:'Serpentina',         lap:3600, seed:7781,     amp:[15,7], per:[105,41], hills:[[1450,90,14,0.75],[2000,45,7]], traps:5, nar:[[1000,80],[2800,70]]},
   {name:'Dealul Mare',        lap:4000, seed:4242,     amp:[10.5,5.5], per:[160,61], hills:[[1400,60],[1800,100,15,0.75],[2900,50]], traps:4, nar:[[700,70],[2200,80],[3500,60]]},
   {name:'Valea Capcanelor',   lap:3400, seed:9917,     amp:[14,7], per:[120,47], hills:[[1500,90,14,0.75],[2100,55]], traps:10, nar:[[1100,70],[2700,70]]}
@@ -953,6 +953,11 @@ function buildTrack(){
     (MAP.aval || []).forEach(function(a, ai){               /* avalanse: blocheaza jumatatea dinspre un perete; unele sunt cazute, altele cad cand te apropii */
       var sd = hash2(ai + 1, k + MAP.seed % 97) < 0.5 ? -1 : 1, e = bowlEdge(a[0]);
       lapObs.push({kind:'aval', z:a[0], off:sd*e/2, r:e/2 - 0.1, side:sd, fall:a[1]});
+    });
+    (MAP.bush || []).forEach(function(bz, bi){              /* tufisuri in vale: nu pot fi sarite, incetinesc la jumatate */
+      var lim = Math.max(0.5, Math.min(hwAt(bz), bowlEdge(bz) - 1) - 2.2), bo = (hash2(bi + 5, k + MAP.seed % 89)*2 - 1)*lim;
+      lapObs = lapObs.filter(function(o){ return o.kind === 'aval' || Math.abs(o.z - bz) > 7 || Math.abs(o.off - bo) > o.r + 2.4; });
+      lapObs.push({kind:'bush', z:bz, off:bo, r:1.15});
     });
     lapObs = lapObs.sort(function(p, q){ return p.z - q.z; });
     lapObs.forEach(function(o){ obstacles.push({id:id++, kind:o.kind, z:o.z+off, off:o.off, x:center(o.z)+o.off, r:o.r, branch:!!o.branch, side:o.side, ph:o.fall ? 0 : 2, t:o.fall ? 0 : 9, live:!o.fall}); });
@@ -1852,6 +1857,14 @@ function stepRacer(r, steer, dt){
         if (o.z < prevZ - 0.6) continue;
         if (o.z > r.z + 0.6) break;
         if (o.kind === 'aval' && !o.live) continue;
+        if (o.kind === 'bush'){                              /* tufis: te prinde si in salt; fara rasturnare, dar pierzi jumatate din viteza (crengutele: 35%) */
+          if (Math.abs(o.x - r.x) < o.r + 0.45 && r.lastD !== o.id){
+            r.lastD = o.id; r.v *= 0.5; r.boost = 0; if (r.y > 0 && r.vy > -2) r.vy = -2; burst(r, 8);
+            for (var lq=0;lq<10;lq++) particles.push({x:r.x + (Math.random()-0.5)*1.6, y:r.y + 0.3 + Math.random()*1.1, z:r.z + 0.4 + Math.random(), vx:(Math.random()-0.5)*7, vy:2 + Math.random()*4, life:0.6 + Math.random()*0.4, c:lq % 3 ? '#2f6b4f' : '#7a4a32', sz:0.9});
+            if (r === player){ shake = reduceMotion ? 0 : 0.2; toast('Tufiș!'); }
+          }
+          continue;
+        }
         if (o.kind === 'twig' || o.kind === 'pebble'){
           if (r.y <= 0.25 && Math.abs(o.x - r.x) < o.r + 0.45 && r.lastD !== o.id){
             r.lastD = o.id; r.v *= 0.65; r.boost = 0; burst(r, 6);
@@ -2716,6 +2729,18 @@ var SPR = {
       ctx.beginPath(); ctx.moveTo(-w*0.5, -0.3); ctx.lineTo(-w*0.5 - 0.7, -1.1); ctx.moveTo(-w*0.5 - 0.35, -0.7); ctx.lineTo(-w*0.5 - 0.1, -1.2); ctx.moveTo(w*0.45, -1.6); ctx.lineTo(w*0.45 + 0.6, -2.4); ctx.stroke();
     }
     ctx.restore();
+  },
+  bush: function(o){                                       /* tufis de iarna: ramuri roscate, frunzis des, zapada deasupra, cateva macese */
+    var i, B = [[-0.75, -0.55, 0.62], [0.7, -0.6, 0.66], [-0.25, -0.95, 0.72], [0.35, -1.05, 0.6], [0, -0.5, 0.7]];
+    shadow(1.35);
+    ctx.strokeStyle = '#6b3f2c'; ctx.lineWidth = 0.09; ctx.lineCap = 'round'; ctx.beginPath();
+    for (i=0;i<7;i++){ ctx.moveTo((i - 3)*0.08, -0.02); ctx.quadraticCurveTo((i - 3)*0.3, -0.8, (i - 3)*0.46, -1.45 - (i % 2)*0.28); }
+    ctx.stroke();
+    for (i=0;i<B.length;i++){ ctx.fillStyle = i < 2 ? '#1f4a3a' : (i < 4 ? '#2a6049' : '#347257'); ctx.beginPath(); ctx.arc(B[i][0], B[i][1], B[i][2], 0, 7); ctx.fill(); }
+    ctx.fillStyle = 'rgba(20,40,34,.45)'; ctx.beginPath(); ctx.ellipse(0, -0.28, 1.2, 0.3, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.ellipse(-0.3, -1.5, 0.55, 0.2, -0.15, 0, 7); ctx.ellipse(0.42, -1.5, 0.42, 0.17, 0.2, 0, 7); ctx.ellipse(-0.95, -0.95, 0.34, 0.14, -0.4, 0, 7); ctx.ellipse(1.0, -1.02, 0.34, 0.14, 0.4, 0, 7); ctx.fill();
+    ctx.fillStyle = '#d63a45'; for (i=0;i<6;i++){ ctx.beginPath(); ctx.arc(-0.8 + i*0.33 + 0.1*(i % 2), -0.55 - 0.32*((i*3) % 4)/3, 0.07, 0, 7); ctx.fill(); }
   },
   mound: function(){
     ctx.fillStyle = '#b9c6e6'; ctx.beginPath(); ctx.ellipse(0.1, -0.02, 1.25, 0.62, 0, Math.PI, 0); ctx.fill();
