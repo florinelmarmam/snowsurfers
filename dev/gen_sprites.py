@@ -140,6 +140,41 @@ def render(obj, path):
     bg = Image.new('RGBA', im.size, (226, 233, 248, 255)); bg.alpha_composite(im); bg.resize((im.size[0]*(3 if PREV else 1), im.size[1]*(3 if PREV else 1))).save(path.replace('.png', '_pe_zapada.png'))
     return os.path.getsize(path)
 
+def render_sky(kind, path, W=768, H=480):
+    """cer de amurg calculat: 0 = senin (stele, luna, cativa nori subtiri), 1 = pe jumatate innorat, 2 = acoperit"""
+    y = ((np.arange(H) + 0.5)/H).astype(np.float32); x = ((np.arange(W) + 0.5)/W).astype(np.float32); X, Y = np.meshgrid(x, y)
+    stops = [(0, (0.075, 0.10, 0.27)), (0.28, (0.22, 0.20, 0.45)), (0.5, (0.50, 0.34, 0.56)), (0.68, (0.88, 0.52, 0.50)), (0.85, (1.0, 0.74, 0.50)), (1.0, (1.0, 0.84, 0.6))]
+    col = np.zeros((H, W, 3), np.float32)
+    for (a0, c0), (a1, c1) in zip(stops[:-1], stops[1:]):
+        t = np.clip((Y - a0)/(a1 - a0), 0, 1)[..., None]; m = ((Y >= a0) & (Y <= a1 + 1e-6))[..., None]
+        col = np.where(m, np.array(c0, np.float32)*(1 - t) + np.array(c1, np.float32)*t, col)
+    col *= (0.96 + 0.08*fbm(np.stack([X*3, Y*3, X*0], -1), 3))[..., None]
+    rs = np.random.RandomState(5); stars = np.zeros((H, W), np.float32)                      # stele, mai dese si mai luminoase sus
+    for _ in range(420):
+        sx, sy = rs.randint(1, W-1), int(rs.rand()**1.6*H*0.45); b = rs.rand()**3*0.9 + 0.1
+        stars[sy, sx] += b; stars[sy, sx+1] += b*0.3; stars[sy+1, sx] += b*0.3; stars[sy, sx-1] += b*0.3; stars[max(0, sy-1), sx] += b*0.3
+    mx, my, mr = 0.78, 0.30, 0.034                                                           # luna: disc cu pete, halou larg
+    dm = np.sqrt(((X - mx)*W/H)**2 + (Y - my)**2)
+    disc = sstep(mr, mr*0.93, dm); tex = 0.82 + 0.28*fbm(np.stack([X*38, Y*24, X*0 + 3], -1), 4) - 0.1*dm/mr
+    halo = 0.55*np.exp(-dm/0.05) + 0.25*np.exp(-dm/0.16)
+    u = (X - 0.5)/(1.18 - Y); v = 1/(1.18 - Y)                                               # norii stau pe un plan care fuge spre orizont
+    P = np.stack([u*2.2 + 3.1, v*1.6, u*0 + kind*5.7], -1)
+    dens = fbm(P, 5) + 0.35*fbm(P*3.1 + 9, 3) - 0.17
+    thr = (0.62, 0.47, 0.1)[kind]; c = sstep(thr, thr + (0.22, 0.2, 0.26)[kind], dens)
+    below = fbm(np.stack([u*2.2 + 3.1, (v + 0.10)*1.6, u*0 + kind*5.7], -1), 5) + 0.35*fbm(np.stack([u*2.2 + 3.1, (v + 0.10)*1.6, u*0 + kind*5.7], -1)*3.1 + 9, 3) - 0.17
+    lit = np.clip((dens - below)*5 + 0.5, 0, 1)*sstep(0.15, 0.7, Y)*(0.45 if kind == 2 else 1)                          # burta norilor prinde lumina apusului
+    dark = np.array([0.16, 0.17, 0.30], np.float32)*(0.8 + 0.5*Y[..., None]); warm = np.array([0.95, 0.55, 0.45], np.float32); mid = np.array([0.42, 0.36, 0.52], np.float32)
+    cc = dark*(1 - lit[..., None]) + (mid*(1 - Y[..., None]) + warm*Y[..., None])*lit[..., None]
+    cc = cc*(0.85 + 0.3*fbm(P*6 + 2, 3))[..., None]
+    moonk = (1.0, 0.75, 0.12)[kind]
+    sky = col + (stars*(kind < 2)*(1 - c)*(1 - 0.9*sstep(0.25, 0.5, Y)))[..., None] + (halo*moonk)[..., None]*np.array([1.0, 0.93, 0.78], np.float32)
+    sky = sky*(1 - disc[..., None]) + disc[..., None]*(tex[..., None]*np.array([1.0, 0.95, 0.82], np.float32))
+    if kind == 2: sky = sky*0.55 + np.array([0.22, 0.23, 0.33], np.float32)*0.45
+    out = sky*(1 - c[..., None]*(0.96 if kind else 0.8)) + cc*c[..., None]*(0.96 if kind else 0.8)
+    out = out + (halo*moonk*0.35*c)[..., None]*np.array([1.0, 0.93, 0.8], np.float32)      # luna lumineaza norii din jur
+    Image.fromarray((np.clip(out, 0, 1)*255 + 0.5).astype(np.uint8), 'RGB').save(path, quality=82, optimize=True)
+    return os.path.getsize(path)
+
 OBJ = {
     'rock0': lambda: Rock(3),
     'rock1': lambda: Rock(11, r=(0.95, 0.62, 0.8), c=(0.05, 0.42, 0), snow=0.5),
@@ -150,6 +185,7 @@ OBJ = {
     'log2': lambda: Log(14, [((0, 0.47, 0), (1, 0, -0.22), 1.2, 0.5)]),
 }
 if __name__ == '__main__':
-    os.makedirs(os.path.join(os.path.dirname(__file__), 'sprites'), exist_ok=True)
-    for k in (sys.argv[1:] or OBJ.keys()):
-        print(k, render(OBJ[k](), os.path.join(os.path.dirname(__file__), 'sprites', k + '.png')), 'octeti')
+    dr = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sprites'); os.makedirs(dr, exist_ok=True)
+    for k in (sys.argv[1:] or list(OBJ.keys()) + ['sky0', 'sky1', 'sky2']):
+        if k.startswith('sky'): print(k, render_sky(int(k[3]), os.path.join(dr, k + '.jpg')), 'octeti')
+        else: print(k, render(OBJ[k](), os.path.join(dr, k + '.png')), 'octeti')
