@@ -104,16 +104,88 @@ class Log(Rock):
             col = np.where(near[..., None], np.where(end[..., None], wood, bark), col)
         return col
 
+class Fir(Rock):
+    """brad: etaje de crengi care atarna, fiecare un con cu margine zimtata, cu zapada asezata pe crengi; trunchi scurt si troian la baza"""
+    pxm = 34 if PREV else 64; back = 9.0; far = 16
+    def __init__(self, seed, H=6.0, R=1.75, tiers=8, snow=0.5, w=4.0):
+        rs = np.random.RandomState(seed); self.off = rs.rand(3).astype(np.float32)*20; self.snow = snow; self.w = w; self.h = H + 0.7; self.H = H; self.R = R
+        self.r = np.array([R*0.55, 1, 1], np.float32); self.t = []
+        for i in range(tiers):
+            f = i/(tiers - 1.0); y0 = 0.55 + (H - 1.5)*f**0.9                                 # baza etajului
+            self.t.append((y0, R*(1 - 0.8*f)*(0.9 + 0.2*rs.rand()), (H - 0.55)/tiers*2.1, rs.rand()*6.28, 7 + rs.randint(0, 4), rs.randn(2)*0.05))
+    def rock(self, p, k=0):
+        x, y, z = p[..., 0], p[..., 1], p[..., 2]; d = None
+        for y0, R, hh, ph, nb, sk in self.t:
+            xx = x - sk[0]; zz = z - sk[1]; rr = np.sqrt(xx*xx + zz*zz); ang = np.arctan2(zz, xx)
+            lobe = np.abs(np.cos(nb*0.5*ang + ph))                                            # crengile: zimti pe margine
+            Rk = R*(0.66 + 0.34*lobe)*(0.88 + 0.3*noise(np.stack([ang*2.2, y*0 + y0*3, y*0], -1) + self.off))
+            yb = y0 - 0.22*(rr/np.maximum(R, 0.1))**2*R                                       # crengile atarna spre varf
+            t = np.clip((y - yb)/hh, 0, 1)
+            di = smax(np.stack([(rr - Rk*(1 - t)**1.25)*0.78, (yb - y)*0.9, y - yb - hh]), 30.0)
+            d = di if d is None else np.minimum(d, di)
+        d = d + 0.07*(fbm(p*5.0 + self.off, 3) - 0.5) + 0.03*(noise(p*17 + 3) - 0.5)
+        trunk = np.maximum(np.sqrt(x*x + z*z) - 0.13, y - 1.3)
+        return np.minimum(d, trunk)
+    def cap(self, p):
+        up = np.array([0, 0.13, 0], np.float32)
+        s = self.rock(p - up) - 0.015
+        lim = 0.16*(fbm(p*1.25 + self.off + 5, 3) - (0.2 + 0.5*self.snow)) + 0.05*(1.2 - np.minimum(p[..., 1], 1.2))     # zapada in petice
+        return smax(np.stack([s, lim]), 26.0) + 0.012*(fbm(p*7 + 3, 3) - 0.5)
+    def drift(self, p):
+        q = (p - np.array([0, -0.08, 0.1], np.float32))/np.array([1.0, 0.22, 0.7], np.float32)
+        return (np.linalg.norm(q, axis=-1) - 1)*0.2 + 0.02*(fbm(p*3 + 9, 3) - 0.5)
+    def albedo(self, p):
+        g = 0.45 + 1.1*fbm(p*9 + self.off, 3); nd = noise(p*np.array([42, 14, 42], np.float32) + 5)
+        col = np.stack([0.035*g, 0.115*g, 0.075*g], -1)*(0.7 + 0.6*nd)[..., None]
+        tr = (np.sqrt(p[..., 0]**2 + p[..., 2]**2) < 0.15) & (p[..., 1] < 1.25)
+        return np.where(tr[..., None], np.array([0.16, 0.10, 0.07], np.float32)*(0.6 + 0.8*fbm(p*np.array([20, 3, 20], np.float32), 3))[..., None], col)
+    nodust = True
+
+def render_mount(seed, path, W=800, H=240):
+    """lant de munti inzapeziti, vazut de departe, pictat prin calcul: doua creste (una departata, in ceata, una apropiata),
+       cu muchii care coboara din varfuri, fete luminate si umbrite, stanca pe fetele abrupte si padure la poale.
+       Fond transparent; jocul il coloreaza dupa cer."""
+    SSm = 2; Wp, Hp = W*SSm, H*SSm
+    x = ((np.arange(Wp) + 0.5)/Wp*W/H).astype(np.float32); y = (1 - (np.arange(Hp) + 0.5)/Hp).astype(np.float32); X, Y = np.meshgrid(x, y)
+    A = lambda *c: np.array(c, np.float32)
+    def n1(xx, f, o): return fbm(np.stack([xx*f + o, xx*0 + o*0.37, xx*0 + 1.1], -1), 4)
+    out = np.zeros((Hp, Wp, 3), np.float32); alpha = np.zeros((Hp, Wp), np.float32)
+    for li, (base, amp, fq, haze, so) in enumerate(((0.30, 0.62, 0.8, 0.55, seed), (0.12, 0.55, 1.15, 0.16, seed + 31))):
+        def hgt(xx):
+            r1 = 1 - np.abs(2*n1(xx, fq, so) - 1); r2 = 1 - np.abs(2*n1(xx, fq*3.1, so + 5) - 1); r3 = n1(xx, fq*11, so + 9)
+            return base + amp*(0.78*r1**1.7 + 0.2*r2**1.3*r1 + 0.05*r3)
+        h = hgt(X); e = 0.004; slope = (hgt(X + e) - hgt(X - e))/(2*e); d = h - Y; ins = sstep(0.0, 0.004, d)
+        G = lambda xx, dd: fbm(np.stack([xx*fq*5 + dd*1.4 + so, dd*fq*2.2, xx*0 + so], -1), 5)         # muchii si vai care coboara din creasta
+        g = G(X, d); gx = (G(X + e, d) - G(X - e, d))/(2*e)
+        lit = np.clip(0.55 + 0.38*np.tanh(slope*1.1)*np.exp(-d*5) + 0.1*gx, 0, 1)                      # lumina vine din stanga
+        snow = A(0.60, 0.68, 0.88)*(1 - lit[..., None]) + A(1.0, 0.99, 0.96)*lit[..., None]
+        P = np.stack([X*26, Y*26, X*0 + so], -1)
+        rk = sstep(0.42, 0.3, lit + 0.3*(fbm(P, 4) - 0.5))*sstep(0.55, 0.15, d/amp)*sstep(0.0, 0.02, d)    # stanca pe fetele umbrite, sus
+        rock = A(0.26, 0.27, 0.34)*(0.6 + 0.9*fbm(P*3 + 4, 3))[..., None]
+        col = snow*(1 - rk[..., None]*0.85) + rock*rk[..., None]*0.85
+        ft = base*0.55 + 0.1*n1(X, 6, so + 3) + 0.035*n1(X, 60, so + 8)                                 # linia padurii, zimtata
+        fo = sstep(0.0, -0.012, Y - ft)*(0.55 + 0.45*sstep(0.35, 0.6, fbm(P*2.2 + 1, 3)))
+        col = col*(1 - fo[..., None]) + A(0.11, 0.18, 0.20)*(0.7 + 0.6*fbm(P*4 + 2, 3))[..., None]*fo[..., None]
+        hz = np.clip(haze + 0.3*sstep(0.22, 0.0, Y), 0, 0.9)[..., None]
+        col = col*(1 - hz) + A(0.72, 0.80, 0.94)*hz
+        out = out*(1 - ins[..., None]) + col*ins[..., None]; alpha = np.maximum(alpha, ins)
+    rgba = np.concatenate([np.clip(out, 0, 1)*alpha[..., None], alpha[..., None]], -1).reshape(H, SSm, W, SSm, 4).mean(axis=(1, 3))
+    res = np.concatenate([rgba[..., :3]/np.maximum(1e-4, rgba[..., 3:]), rgba[..., 3:]], -1)
+    im = Image.fromarray((np.clip(res, 0, 1)*255 + 0.5).astype(np.uint8), 'RGBA'); im.quantize(colors=255, method=2).save(path, optimize=True)   # paleta de 255 de culori: de trei ori mai mic
+    bg = Image.new('RGBA', im.size, (60, 120, 210, 255)); bg.alpha_composite(im); bg.convert('RGB').save(path.replace('.png', '_pe_zapada.png'))
+    return os.path.getsize(path)
+
 def render(obj, path):
-    W = int(obj.w*PXM*SS); H = int(obj.h*PXM*SS)
+    PXM = getattr(obj, 'pxm', 70 if PREV else 120)
+    W = int(obj.w*PXM)*SS; H = int(obj.h*PXM)*SS
     xs = (np.arange(W) + 0.5)/(PXM*SS) - obj.w/2; vs = obj.h - 0.3 - (np.arange(H) + 0.5)/(PXM*SS)
     X, V = np.meshgrid(xs.astype(np.float32), vs.astype(np.float32))
     d = np.array([0, -np.sin(PITCH), -np.cos(PITCH)], np.float32); u = np.array([0, np.cos(PITCH), -np.sin(PITCH)], np.float32)
-    o = X[..., None]*np.array([1, 0, 0], np.float32) + V[..., None]*u - d*6.0
+    o = X[..., None]*np.array([1, 0, 0], np.float32) + V[..., None]*u - d*getattr(obj, 'back', 6.0)
     t = np.zeros((H, W), np.float32) + 3.0; hit = np.zeros((H, W), bool)
     for _ in range(90):
         dist, _m = obj.sdf(o + t[..., None]*d); hit = dist < 0.004; t = t + np.where(hit, 0, dist*0.75)
-    hit &= t < 9
+    hit &= t < getattr(obj, 'far', 9)
     p = o + t[..., None]*d; _, mat = obj.sdf(p)
     e = 0.006; n = np.stack([obj.sdf(p + np.array(v, np.float32)*e)[0] - obj.sdf(p - np.array(v, np.float32)*e)[0] for v in ((1, 0, 0), (0, 1, 0), (0, 0, 1))], -1)
     n = n/np.maximum(1e-6, np.linalg.norm(n, axis=-1))[..., None]
@@ -127,7 +199,7 @@ def render(obj, path):
     dif = np.clip(n @ L, 0, 1)*sh
     sky = (0.5 + 0.5*n[..., 1])[..., None]*np.array([0.5, 0.6, 0.85], np.float32)*ao[..., None]
     rock = obj.albedo(p); snowc = np.ones_like(rock)*np.array([0.93, 0.95, 1.0], np.float32)
-    dust = sstep(0.55, 0.8, n[..., 1] + 0.25*(fbm(p*6 + 2, 3) - 0.5))[..., None]*(mat == 0)[..., None]    # zapada prinsa pe fetele putin inclinate
+    dust = sstep(0.55, 0.8, n[..., 1] + 0.25*(fbm(p*6 + 2, 3) - 0.5))[..., None]*(mat == 0)[..., None]*(0.0 if getattr(obj, 'nodust', False) else 1.0)    # zapada prinsa pe fetele putin inclinate
     alb = np.where((mat == 0)[..., None], rock*(1 - dust) + snowc*dust, snowc)
     light = dif[..., None]*np.array([1.25, 1.18, 1.05], np.float32) + sky*0.95
     spec = (mat > 0)*np.clip(n @ (L + np.array([0, 0, 1], np.float32))/1.85, 0, 1)**30*0.12*sh
@@ -190,7 +262,8 @@ def render_sky(kind, path, W=768, H=480):
     Image.fromarray((np.clip(out, 0, 1)*255 + 0.5).astype(np.uint8), 'RGB').save(path, quality=82, optimize=True)
     return os.path.getsize(path)
 
-OBJ = {
+OBJ = {'fir0': lambda: Fir(3), 'fir1': lambda: Fir(8, H=6.4, R=1.55, tiers=9, snow=0.75),
+       
     'rock0': lambda: Rock(3),
     'rock1': lambda: Rock(11, r=(0.95, 0.62, 0.8), c=(0.05, 0.42, 0), snow=0.5),
     'rock2': lambda: Rock(23, r=(0.8, 0.85, 0.75), c=(0, 0.6, 0), snow=0.75),
@@ -203,5 +276,6 @@ SKIES = ['day', 'sunset', 'over', 'storm']
 if __name__ == '__main__':
     dr = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sprites'); os.makedirs(dr, exist_ok=True)
     for k in (sys.argv[1:] or list(OBJ.keys()) + ['sky' + q for q in SKIES]):
-        if k.startswith('sky'): print(k, render_sky(k[3:], os.path.join(dr, k + '.jpg')), 'octeti')
+        if k.startswith('mount'): print(k, render_mount(float(k[5:] or 0)*3.7 + 1.3, os.path.join(dr, k + '.png')), 'octeti')
+        elif k.startswith('sky'): print(k, render_sky(k[3:], os.path.join(dr, k + '.jpg')), 'octeti')
         else: print(k, render(OBJ[k](), os.path.join(dr, k + '.png')), 'octeti')

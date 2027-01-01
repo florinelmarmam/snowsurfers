@@ -1,7 +1,8 @@
 """Pune imaginile din dev/sprites/ in index.html, in blocul dintre /*SPRITES-BEGIN*/ si /*SPRITES-END*/. Rulare: python3 dev/embed_sprites.py"""
 import os, base64
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-names = ['rock0.png', 'rock1.png', 'rock2.png', 'log0.png', 'log1.png', 'log2.png', 'skyday.jpg', 'skysunset.jpg', 'skyover.jpg', 'skystorm.jpg']
+names = ['rock0.png', 'rock1.png', 'rock2.png', 'log0.png', 'log1.png', 'log2.png', 'skyday.jpg', 'skysunset.jpg', 'skyover.jpg', 'skystorm.jpg', 'mount0.png', 'fir0.png', 'fir1.png']
+names = [n for n in names if os.path.exists(os.path.join(root, 'dev', 'sprites', n))]
 parts = []
 for n in names:
     b = open(os.path.join(root, 'dev', 'sprites', n), 'rb').read(); parts.append("%s:'data:image/%s;base64,%s'" % (n[:-4], 'png' if n.endswith('png') else 'jpeg', base64.b64encode(b).decode()))
