@@ -139,7 +139,7 @@ class Fir(Rock):
         col = np.stack([0.035*g, 0.115*g, 0.075*g], -1)*(0.7 + 0.6*nd)[..., None]
         tr = (np.sqrt(p[..., 0]**2 + p[..., 2]**2) < 0.15) & (p[..., 1] < 1.25)
         return np.where(tr[..., None], np.array([0.16, 0.10, 0.07], np.float32)*(0.6 + 0.8*fbm(p*np.array([20, 3, 20], np.float32), 3))[..., None], col)
-    nodust = True
+    nodust = True; pal = True
 
 def render_mount(seed, path, W=800, H=240):
     """lant de munti inzapeziti, vazut de departe, pictat prin calcul: doua creste (una departata, in ceata, una apropiata),
@@ -208,7 +208,9 @@ def render(obj, path):
     a = a*np.where(mat == 2, sstep(0.0, 0.09, p[..., 1] + 0.01), 1)
     rgba = np.concatenate([col*a[..., None], a[..., None]], -1).reshape(H//SS, SS, W//SS, SS, 4).mean(axis=(1, 3))
     rgb = rgba[..., :3]/np.maximum(1e-4, rgba[..., 3:]); out = np.concatenate([rgb, rgba[..., 3:]], -1)
-    im = Image.fromarray((np.clip(out, 0, 1)*255 + 0.5).astype(np.uint8), 'RGBA'); im.save(path, optimize=True)
+    im = Image.fromarray((np.clip(out, 0, 1)*255 + 0.5).astype(np.uint8), 'RGBA')
+    if getattr(obj, 'pal', False): im.quantize(colors=255, method=2).save(path, optimize=True)      # brazii: paleta de 255 de culori, de patru ori mai mic
+    else: im.save(path, optimize=True)
     bg = Image.new('RGBA', im.size, (226, 233, 248, 255)); bg.alpha_composite(im); bg.resize((im.size[0]*(3 if PREV else 1), im.size[1]*(3 if PREV else 1))).save(path.replace('.png', '_pe_zapada.png'))
     return os.path.getsize(path)
 
