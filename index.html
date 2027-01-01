@@ -1182,13 +1182,13 @@ function survOut(r){                               /* sania nu mai poate fi repa
     else toast(r.def.name + ' a ieșit din cursă.', 2.4);
   }
 }
-function survPick(r){                              /* ce aduna concurentul de pe traseu */
-  var diet = DIET[r.def.kind];
+function survPick(r, z0){                          /* ce aduna concurentul de pe traseu: tot ce a fost intre pozitia de la cadrul trecut (z0) si cea de acum, pe latimea saniei */
+  var diet = DIET[r.def.kind]; if (z0 === undefined || z0 > r.z) z0 = r.z;
   for (var i=0;i<picks.length;i++){
-    var c = picks[i]; if (c.z < r.z - 2) continue; if (c.z > r.z + 2) break;
-    if (c.got || Math.abs(c.x - r.x) > (c.kind === 'berry' ? 1.5 : 1.2)) continue;
+    var c = picks[i]; if (c.z < z0 - 2) continue; if (c.z > r.z + 2) break;
+    if (c.got || Math.abs(c.x - r.x) > (c.kind === 'berry' ? 1.9 : 1.7)) continue;
     if (c.kind === 'coin'){
-      if (c.y > 0 ? r.y < 0.6 : r.y > 1.2) continue;
+      if (c.y > 0 ? r.y < 0.45 : r.y > 1.3) continue;
       c.got = true; r.gold += c.val;
       if (r === player){ sayCoin(c.g); particles.push({x:c.x, y:c.y + 0.8, z:c.z, vx:0, vy:5, life:0.5, c:c.g ? '#ffd23a' : '#e8eefb', sz:1.6}); }
     } else if (r.y < 0.8 && diet !== 'carn' && r.force < 0.98){
@@ -2066,7 +2066,7 @@ function stepRacer(r, steer, dt){
     }
     if (r === player){
       var ln = Math.min(laps, Math.floor(r.z/LAP) + 1);
-      if (ln > r.lapN){ r.lapN = ln; toast('Tura ' + ln + ' din ' + laps); }
+      if (ln > r.lapN){ r.lapN = ln; if (!surv()) toast('Tura ' + ln + ' din ' + laps); else if (r === player) toast('Tura ' + ln); }
     }
     if (r.stun <= 0){
       for (i=0;i<obstacles.length;i++){
@@ -2097,7 +2097,7 @@ function stepRacer(r, steer, dt){
         }
       }
     }
-    if (surv()) survPick(r);
+    if (surv()) survPick(r, prevZ);
     if (r.z >= L){
       if (surv()) survOut(r); else { r.finished = true; r.time = clock; finishOrder.push(r); startFall(r); }
     }
@@ -2112,7 +2112,8 @@ function sledOff(c){ return c.t < CR_ROLL ? 4.5*smooth01(c.t/0.7) : 4.5*Math.max
 function crashStep(r, dt){                         /* se da de-a dura, alearga dupa sanie, sare inapoi pe ea */
   var c = r.crash; c.t += dt;
   r.v = c.t < CR_ROLL ? Math.max(5, c.v0*(1 - c.t/CR_ROLL)) : (c.t < CR_RUN ? 9 : 11);
-  r.z += r.v*dt; r.vx = 0; r.y = 0; r.boost = 0; r.thr = false; r.fix = false;
+  var cz0 = r.z; r.z += r.v*dt; r.vx = 0; r.y = 0; r.boost = 0; r.thr = false; r.fix = false;
+  if (surv() && !r.finished) survPick(r, cz0);      /* si cand se da de-a dura dupa o lovitura, banii de pe drum tot ai lui sunt */
   var cc = center(r.z), hz = hwAt(r.z) - 0.6; r.x = clamp(r.x, cc - hz, cc + hz);
   if (c.t < CR_ROLL && Math.random() < 0.6) burst(r, 2);
   if (c.t > CR_END || r.z >= L - 1) r.crash = null;
