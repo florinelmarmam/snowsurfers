@@ -7,6 +7,7 @@ const path = require('path');
   await p.goto('file://' + path.resolve(__dirname, '../index.html')); await p.waitForTimeout(300);
   const t0 = Date.now(); await p.evaluate(()=>{ __game.setGtype('surv'); }); console.log('construire traseu 30 de ture:', Date.now()-t0, 'ms');
   await p.screenshot({path: path.resolve(__dirname, 'supr_meniu.png')});
+  console.log('portrete desenate in meniu:', await p.evaluate(() => [...document.querySelectorAll('#picker canvas')].map(c => { const d = c.getContext('2d').getImageData(0,0,c.width,c.height).data; let n=0; for (let i=3;i<d.length;i+=4) if (d[i]>0) n++; return n > 500 ? 'da' : 'NU'; }).join(',')));
   console.log(await p.evaluate(async ()=>{ __game.toLaunch(); __game.push(); await new Promise(r=>setTimeout(r,300)); __game.setWx('senin');
     const pk = __game.picks, lap1 = pk.filter(c=>c.z<3200), n = f => lap1.filter(f).length, pl = __game.player;
     const out = {obstacole:__game.obs.length, pe_tura:{argint:n(c=>c.kind==='coin'&&!c.g), aur_jos:n(c=>c.kind==='coin'&&c.g&&!c.y), aur_aer:n(c=>c.kind==='coin'&&c.y>0), tufe:n(c=>c.kind==='berry')}, valoare_tura:lap1.reduce((a,c)=>a+(c.val||0),0)};
