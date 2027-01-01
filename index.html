@@ -1776,11 +1776,14 @@ function stepRacer(r, steer, dt){
   c = center(r.z);
   bwl = bowlK(r.z); hwz = bowlEdge(r.z);
   var lim = hwz + 2.5 - 2.8*bwl;                     /* in caldare sania nu trece de buza peretelui */
+  var gg = bwl ? bowlGeo(r.z) : null; if (gg) lim -= 0.55*gg.g*gg.w;      /* in chei stanca incepe de la jumatatea taluzului de zapada */
   if (bwl && Math.abs(r.x - c) > lim && (r.x - c)*r.vx > 0){
     if (gorgeK(r.z) > 0.4 && Math.abs(r.vx) > 3 && r.y < 2 && !r.finished && r.stun <= 0){     /* stanca: nu se urca, se loveste */
-      r.v *= 0.8; r.boost = 0; r.stun = 0.35; hurt(r, 0.08); burst(r, 8); emote(r, 'hit');
-      if (r === player){ shake = reduceMotion ? 0 : 0.25; toast('Stâncă!'); }
-      r.vx = -0.5*r.vx;
+      /* lovitura dura: jumatate din sanie se strica si te rastorni (de-a dura, fugi dupa sanie, urci la loc) */
+      var pre = r.v; r.boost = 0; hurt(r, 0.5); burst(r, 16);
+      for (var rq=0;rq<8;rq++) particles.push({x:r.x, y:0.4 + Math.random()*0.8, z:r.z + 0.4, vx:(r.x > c ? -1 : 1)*(2 + Math.random()*6), vy:3 + Math.random()*5, life:0.7 + Math.random()*0.3, c:'#8a8496', sz:0.9});
+      r.crash = {t:0, dir:r.x > c ? -1 : 1, v0:pre*0.5}; r.stun = 2.4; r.vx = 0; emote(r, 'crash');
+      if (r === player){ shake = reduceMotion ? 0 : 0.5; toast('Stâncă! Răsturnare!'); }
     } else r.vx = 0;
   }
   r.x = clamp(r.x, c - lim, c + lim);
