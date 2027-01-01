@@ -322,7 +322,7 @@ button:disabled{opacity:.45;cursor:default}
           <li><b>Avânt:</b> ține apăsat pentru viteză în plus. Bara „Avânt” se umple; dacă ajunge la capăt, sania se încinge și mergi încet câteva secunde.</li>
           <li><b>Cameră:</b> comută între vederea de departe și cea de aproape.</li>
           <li><b>Repară:</b> loviturile strică sania (bara „Sanie” scade), iar o sanie stricată e mai lentă și trage într-o parte. Apasă o dată și se repară singură din mers, în cel mult 2 secunde; cât repară, mergi puțin mai încet și nu poți da avânt. A doua apăsare oprește repararea.</li>
-          <li><b>Supraviețuire</b> (la „Un jucător”): cursa nu are sosire. Sania se strică și de la mers, puțin câte puțin, și se repară doar cu bani: aurul valorează 2, argintul 1; unii bani se iau doar din săritură. Reparatul cere și forță, care scade în timp. Vulpea, iepurele și bursucul o refac din tufele cu fructe roșii; vulpea, lupul și bursucul și din vânat: intră cu sania într-un miel sau într-un mistreț, cu prețul unei sănii aproape rupte. Când sania se rupe și nu mai ai cu ce s-o legi, ai ieșit din cursă. Câștigă cine ajunge cel mai departe.</li>
+          <li><b>Supraviețuire</b> (la „Un jucător”): cursa nu are sosire. Sania se strică și de la mers, puțin câte puțin, și se repară doar cu bani: aurul valorează 2, argintul 1; unii bani se iau doar din săritură. Reparatul cere și forță, care scade în timp. Vulpea, iepurele și bursucul o refac din tufele cu fructe roșii; vulpea, lupul și bursucul și din vânat: intră cu sania într-un miel sau într-un mistreț, cu prețul unei sănii aproape rupte. Lupul mai prinde și pisici și șobolani: forță puțină, dar fără daune. Când sania se rupe și nu mai ai cu ce s-o legi, ai ieșit din cursă. Câștigă cine ajunge cel mai departe.</li>
         </ul>
         <div id="sideRow" class="hint" role="radiogroup" aria-labelledby="sideLabel">
           <span id="sideLabel">Butonul Sari (controllerul vine pe partea cealaltă):</span>
@@ -1207,7 +1207,7 @@ function wxStep(){                                   /* vremea vazuta de jucator
    Iese din cursa cel caruia i se rupe sania si nu mai are cu ce s-o lege la loc. Castiga cine ajunge cel mai departe. */
 var gtype = 'race', lapsSel = 1, SURV_LAPS = 30, loot = [], survAlone = false, survBest = 0;
 var DIET = {fox:'omni', hare:'herb', wolf:'carn', badger:'omni'};
-var SV = {wear:0.01/1000, fixGold:10, fixForce:0.25, tieGold:3, tieForce:0.08, tieTo:0.7, forceT:600, berry:0.3, lamb:0.35, boar:0.6, gold0:6};
+var SV = {wear:0.01/1000, fixGold:10, fixForce:0.25, tieGold:3, tieForce:0.08, tieTo:0.7, forceT:600, berry:0.3, lamb:0.35, boar:0.6, cat:0.12, rat:0.08, gold0:6};
 function surv(){ return gtype === 'surv' && mode === 'single'; }
 function survKey(){ return 'derdelus.surv.' + mapIdx; }
 function picksBuild(){                             /* bani si tufe cu fructe, pe fiecare tura */
@@ -1387,7 +1387,8 @@ var elMenu = $('menu'), elLaunch = $('launch'), elFinish = $('finish'), elHud = 
     elToast = $('toast'), elJump = $('btnJump'), elBrake = $('btnBrake'), elBoost = $('btnBoost'), elFix = $('btnFix'), elCam = $('btnCam');
 function fmt(t){ return t.toFixed(1).replace('.', ',') + ' s'; }
 var toastTimer = 0;
-function toast(txt, dur){ elToast.textContent = txt; elToast.classList.add('on'); elToast.classList.toggle('long', !!dur); toastTimer = dur || 0.9; }
+var toastHold = 0;                                  /* un mesaj important (vanat) nu e acoperit 1,6 s de cele scurte: „Buf!", „Gheață!" */
+function toast(txt, dur, keep){ var nw = Date.now(); if (!dur && nw < toastHold) return; toastHold = keep ? nw + 1600 : 0; elToast.textContent = txt; elToast.classList.add('on'); elToast.classList.toggle('long', !!dur); toastTimer = dur || 0.9; }
 /* semnal de sanie stricata + indicii la prima cursa (o singura data pe dispozitiv) */
 var tipSeen = '', pullSaid = false;
 try { tipSeen = localStorage.getItem('derdelus.tips') || ''; } catch(e){}
@@ -2322,7 +2323,13 @@ function crittersStep(dt){
       if (hunt){                                            /* vanat: hrana multa, dar sania are mult de suferit */
         c.eaten = true; r.force = Math.min(1, r.force + (c.kind === 'boar' ? SV.boar : SV.lamb)); if (c.kind === 'boar') hurt(r, 0.2);
         if (!r.finished) knockDown(r);
-        if (r === player && !r.finished) toast(c.kind === 'boar' ? 'Ai vânat mistrețul! Forță multă, sanie ruptă.' : 'Ai vânat mielul! Ai prins putere.', 2.4);
+        if (r === player && !r.out) toast(c.kind === 'boar' ? 'Ai vânat mistrețul! +60% forță' : 'Ai vânat mielul! +35% forță', 2.6, true);   /* dupa tranta, ca sa nu fie acoperit de „Buf!" */
+        continue;
+      }
+      if (surv() && DIET[r.def.kind] === 'carn' && (c.kind === 'cat' || c.kind === 'rat')){   /* vanat mic, doar pentru carnivore: putina forta, fara tranta */
+        c.eaten = true; r.force = Math.min(1, r.force + SV[c.kind]); burst(r, 6);
+        if (c.kind === 'cat'){ r.slip = 1; r.slipDir = Math.random() < 0.5 ? -1 : 1; r.boost = 0; }   /* pisica se zbate: sania isi pierde directia o secunda, fara daune */
+        if (r === player) toast(c.kind === 'cat' ? 'Ai prins pisica! +12% forță' : 'Ai prins șobolanul! +8% forță', 2.2, true);
         continue;
       }
       if (c.kind === 'boar'){ knockDown(r); if (r === player) toast('Mistrețul!'); c.scare = 1; c.charge = false; if (c.st === 'sleep'){ c.st = 'go'; c.dir = c.x >= r.x ? 1 : -1; } c.tired = true; critSay(c); }
