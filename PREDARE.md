@@ -1,22 +1,22 @@
-# Derdeluș — document de predare (stare la v1.12 · 01.01.2027)
+# Derdeluș — document de predare (stare la v1.13 · 01.01.2027)
 
 ## Ce este
 Joc original de săniuș pseudo-3D, într-un singur fișier `index.html` (canvas + JavaScript, singura bibliotecă externă e Firebase, pentru multiplayer). Patru personaje: Vulpea, Iepurele, Lupul, Bursucul. Patru trasee, ultimul e „Valea Capcanelor".
 
 - Repo GitHub: `florinelmarmam/snowsurfers`, ramura `main`, fișierul `index.html` din rădăcină.
 - Site (GitHub Pages): https://florinelmarmam.github.io/snowsurfers/ (pentru a ocoli cache-ul: `?v=110`).
-- Versiune publicată: **v1.12** (01.01.2027; commitul e ultimul „v1.12" din `git log main`). Versiuni dinainte: v1.11 (`fbd1589`), v1.10 (`819444e`). Sursa de adevăr e `index.html` din `main`.
+- Versiune publicată: **v1.13** (01.01.2027; commitul e ultimul „v1.13" din `git log main`). Versiuni dinainte: v1.12 (`127a641`), v1.11 (`fbd1589`), v1.10 (`819444e`). Sursa de adevăr e `index.html` din `main`.
 
 ## Reguli de lucru (obligatorii)
 1. **Sunetele se validează întâi ca fișiere .wav trimise în conversație.** Abia după validare intră în `index.html`.
 2. **Jocul rămâne original**: fără nume, personaje, artă sau niveluri din alt joc.
 3. **Nu se publică fără un „Urcă vX pe main" explicit.** După fiecare push se urmărește rularea „pages build and deployment" (`gh run watch`) și se confirmă doar la succes. O dată, la începutul proiectului, rulările au stat blocate 12 ore; cauza a rămas necunoscută.
-4. Eticheta de versiune din meniu (`id="ver"`, format `v1.12 · 01.01.2027`) se crește la fiecare versiune. Verificarea automată de versiune (`verCheck`) citește exact acest format.
+4. Eticheta de versiune din meniu (`id="ver"`, format `v1.13 · 01.01.2027`) se crește la fiecare versiune. Verificarea automată de versiune (`verCheck`) citește exact acest format.
 5. Lucru pe etape: o captură sau o probă înainte de a aplica peste tot, confirmare la fiecare etapă.
 6. Răspunsuri în română, directe; nelămuririle prin formular cu opțiuni. La erori, se verifică întâi codul propriu, cu test, fără presupuneri.
 7. Asistentul nu poate asculta sunetele și nu poate descărca de pe site-uri de sunete sau imagini (rețea restricționată). Sunetele reale le descarcă Florin (folosește `pixabay.com/sound-effects`) și le trimite în conversație.
 
-## Ce există în v1.12
+## Ce există în v1.13
 - **Condus**: avânt la start, salt, frână, reparație din mers cu o apăsare (viteza maximă scade la 80% cât repară), sania stricată trage ușor într-o parte doar peste 60% avarie.
 - **Niveluri de adversari** (doar la un jucător): Fulg (implicit), Remarcabil, Legendar; recorduri separate pe nivel. În multiplayer adversarii folosesc vechile valori (nivel ascuns 3).
 - **Trasee**: ture de 3200/3600/4000/3400 m; obstacole mari la 2/3 din numărul inițial; crenguțe și pietricele care încetinesc cu 35% și pot fi sărite de oricine; câte 3 petice de gheață în plus pe tur; un deal lung în plus pe fiecare traseu. Regulă la toate dealurile: dacă intri în salt la începutul dealului, eviți o parte din încetinire.
@@ -26,6 +26,13 @@ Joc original de săniuș pseudo-3D, într-un singur fișier `index.html` (canvas
 - **Văi în formă de căldare (noi în v1.11)**: trei văi pe fiecare traseu (`bowl` în `MAPS`: început, lungime, începutul și lungimea cheilor). Fundul e mai lat decât pârtia, pereții de zăpadă pot fi urcați cu sania și te aduc înapoi. Două din cele trei văi au **chei**: fundul se îngustează la circa 10 m între pereți de stâncă de 13 m, care nu pot fi trecuți; izbirea de stâncă înseamnă 50% avarie și răsturnare. În chei sunt **avalanșe** care blochează jumătate de pârtie (unele căzute, altele cad când te apropii), iar în jurul lor **tufișuri** care nu pot fi sărite și taie viteza la jumătate. Pe fundul văii sunt mai multe pericole (cu până la 15% mai multe obstacole mari pe tur, plus crenguțe, pietricele și gheață) și câte doi **mistreți** pe vale: cel adormit poate fi sărit, cel treaz nu și atacă o dată. Cheile, avalanșele și tufișurile se deduc din `bowl`, în blocul `MAPS.forEach` de sub tabel. Avalanșa care cade și mistreții sunt locali (un jucător); în multiplayer nu au fost testați.
 - **Vreme (nouă în v1.12)**: șase stări (`WX_P`: senin, nori, fulgi, ninsoare, ceață, amurg), fiecare = [ninsoare, ceață, nori, întuneric]. Cursa pornește cu o stare la întâmplare și trece prin 1–3 schimbări, întinse pe `WX_LEN` metri și anunțate prin mesaj. Vremea e funcție de distanță (`wxAt(z)`), deci aceeași pentru toți în același loc; în multiplayer se alege după traseu și numărul de ture. Efecte: ninsoarea scade răspunsul la viraj cu până la 30% și viteza maximă cu până la 6%; ceața și ninsoarea scurtează distanța de vedere (`VIS`) și distanța la care adversarii văd obstacolele.
 - **Imagini calculate (noi în v1.12)**: stâncile, pietricelele și buștenii, plus patru ceruri (zi senină, apus, înnorat, furtună; `WX_SKY`, `SKY`) sunt imagini, nu desene. Le produce `dev/gen_sprites.py` (forme 3D cu textură, lumină și zăpadă; originale, fără fotografii) în `dev/sprites/`, iar `dev/embed_sprites.py` le pune în `index.html`, în blocul dintre `/*SPRITES-BEGIN*/` și `/*SPRITES-END*/`. Desenele vechi au rămas ca rezervă, dacă imaginile nu se încarcă. Restul decorului (personaje, brazi, munți, om de zăpadă, tufișuri, pereți de stâncă) e tot desenat — Florin a cerut realism și a ales „întâi doar obstacolele", apoi cerul.
+- **Noi în v1.13**:
+  - Decor calculat: munții (`mount0`, o imagine colorată după cer pe o pânză ascunsă; `MTINT`, `mntCv`), doi brazi (`fir0/1`), omul de zăpadă, două tufișuri, crenguța, grămada de avalanșă, cabana. Clasele `Fir` și `Scene` și funcțiile `render_mount`, `render_cliff` din `dev/gen_sprites.py`. Imaginile mari sunt salvate cu paletă de 255 de culori.
+  - Pereții de stâncă din chei au textură (`cliff.jpg`, `cliffTex(side)`): textura e colorată o singură dată pentru fiecare perete și desenată peste fiecare bucată, până la 120 m. Florin a ales-o știind că încetinește: în `dev/test_fps.js` (browser fără ecran, doar comparație) 41 de cadre/s în chei cu textură, 60 fără. Amestecul „overlay” la fiecare cadru dădea 27 — de evitat.
+  - Cerul din meniu trece prin cele patru ceruri, câte 10 secunde.
+  - Sunet la ciocnirea cu tufișul (`sayBush`, validat de Florin).
+  - Multiplayer: animalele sunt pornite și aici (`buildCritters` în `beginMp`). Stau în aceleași locuri la toți, dar fiecare telefon le simulează pe ale lui; la fel avalanșa care cade. Verificat doar local (`dev/test_multi_local.js`, un singur jucător), nu pe două telefoane.
+  - Au rămas desenate: personajele, animalele, stegulețele, indicatoarele, gheața.
 - **HUD**: locul în cursă e scris explicit („Locul 1 din 4").
 - **Ajutoare**: semnal pe butonul Repară, indicii la prima cursă, verificare automată de versiune din meniu.
 
@@ -48,6 +55,7 @@ Se rulează cu `node dev/<fișier>.js` din rădăcina repo-ului; capturile și f
 - `test_vreme.js` — capturi cu fiecare stare de vreme și curse libere de 40 s pe senin, ninsoare și ceață.
 - `test_obstacole.js` — capturi de aproape cu cele trei stânci, cei trei bușteni și pietricelele.
 - `gen_sprites.py` (Python cu numpy și Pillow; `PREV=1` pentru previzualizare rapidă; un obstacol durează circa 2 minute) și `embed_sprites.py` — vezi „Imagini calculate".
+- `test_decor.js` (capturi de aproape cu decorul), `test_multi_local.js`, `test_fps.js` — vezi „Noi în v1.13". `sunet_tufis.js` + `render_tufis.js`: proba de sunet a tufișului.
 - `harness.html` + `render_wav.js` — redau sunetele sintetizate într-un .wav pentru validare. Atenție: `harness.html` conține o copie a funcțiilor de sunet din joc, făcută la v1.9; dacă se schimbă vocile în `index.html`, copia trebuie adusă la zi.
 - `razz.js` — varianta de lucru a sunetului de limbă scoasă (are și forma 4, scoasă din joc).
 - `tongue_original.mp3` — înregistrarea originală, întreagă, de pe Pixabay.
@@ -70,3 +78,4 @@ Nu e stabilită o etapă următoare. Direcția cerută de Florin e mai mult real
 - Etapa 4: tufișul nu are sunet propriu; cifra de încetinire (50%) a fost aleasă de asistent din „cu 15% mai mult decât crenguțele" și nu a fost confirmată explicit.
 - v1.12: `index.html` are circa 775 KB (240 KB la v1.11), din cauza imaginilor; neverificat timpul de încărcare pe telefon.
 - v1.12: procentele vremii (aderență, viteză, vizibilitate) sunt alese de asistent; vremea nu are sunet; nu există cer de noapte cu stele.
+- v1.13: `index.html` are circa 1,05 MB; neverificat timpul de încărcare și fluiditatea pe telefon, mai ales în chei.
