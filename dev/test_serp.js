@@ -13,10 +13,10 @@ const path = require('path');
     await p.screenshot({path: path.resolve(__dirname, 'serp_'+name+'.png')});
   };
   for (const [z, n] of [[40,'1_margine'],[565,'2_chei'],[770,'3_intrare_tunel'],[860,'4_tunel'],[1040,'5_brazi'],[1700,'6_lac'],[2040,'7_gura_pesterii'],[2120,'8_pestera'],[3400,'9_lac2']]) await shot(z, n);
-  for (const [nm, z] of [['pestera', 2130], ['tunel de conifere', 880], ['gard la lac', 1750]])
+  for (const [nm, z] of [['pestera', 2130], ['tunel de conifere', 880], ['malul lacului', 1750]])
     console.log(nm + ':', await p.evaluate(async (z)=>{ clearInterval(window.__h); const pl=__game.player; pl.z=z; pl.x=__game.cx(z); pl.dmg=0; pl.v=15; pl.fenceT=0; pl.walk=false; pl.stun=0; let mx=0;
       const h=setInterval(()=>{ pl.vx=7; pl.x+=0.06; pl.z=z; pl.v=0; pl.walk=false; pl.stun=0; mx=Math.max(mx, pl.x-__game.cx(pl.z)); },4); await new Promise(r=>setTimeout(r,1500)); clearInterval(h);
-      return 'cel mai departe de mijloc ' + mx.toFixed(2) + ' m (marginea e la ' + __game.fenceD(pl.z, 1).toFixed(2) + ' m), sanie stricata ' + Math.round(pl.dmg*100) + '%, mesaj „' + document.getElementById('toast').textContent + '”'; }, z));
+      return 'cel mai departe de mijloc ' + mx.toFixed(2) + ' m (marginea e la ' + (__game.fenceD(pl.z, 1) || __game.shoreD(pl.z, 1)).toFixed(2) + ' m), sanie stricata ' + Math.round(pl.dmg*100) + '%, mesaj „' + document.getElementById('toast').textContent + '”'; }, z));
   await b.close();
   const b2 = await chromium.launch(); const p2 = await (await b2.newContext({ ...devices['Pixel 7'] })).newPage(); p2.on('pageerror', e => { if (errs.length<5) errs.push(String(e)); });
   await p2.goto('file://' + path.resolve(__dirname, '../index.html')); await p2.waitForTimeout(500);
