@@ -1,7 +1,7 @@
 /* Valea Capcanelor: padure cu tunel de conifere, vai cu prapastii, podet rupt, pestera, animale pe zone. Capturi + verificari. */
 const { chromium, devices } = require('playwright');
 const path = require('path');
-const T = 3;
+const T = 2;
 (async () => {
   const b = await chromium.launch(); const errs=[]; const ctx = await b.newContext({ ...devices['Pixel 7'] }); const p = await ctx.newPage();
   p.on('pageerror', e => { if (errs.length<5) errs.push(String(e)); });

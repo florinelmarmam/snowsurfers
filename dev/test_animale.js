@@ -16,6 +16,6 @@ const { chromium, devices } = require('playwright');
     await p.screenshot({path:name, clip:{x:0,y:230,width:412,height:330}}); await g(()=>clearInterval(window.__hold)); };
   await shot([['lamb',9,-2.5],['mouse',6,0.6],['rat',6.5,2.2],['squirrel',9,2.6],['cat',11,0.3]], 'anim1.png', false);
   await shot([['lamb',9,-2.5],['mouse',6,0.6],['rat',6.5,2.2],['squirrel',9,2.6],['cat',11,0.3]], 'anim2.png', true);
-  await shot([['bear',14,-3.2],['bear',14,3,'go',true],['crow',9,0.5],['cat',16,0,'wait']], 'anim3.png', false, 3);
+  await shot([['bear',14,-3.2],['bear',14,3,'go',true],['crow',9,0.5],['cat',16,0,'wait']], 'anim3.png', false, 2);
   console.log('ERR',errs); await b.close();
 })();

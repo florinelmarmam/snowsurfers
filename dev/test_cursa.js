@@ -12,7 +12,7 @@ const { chromium, devices } = require('playwright');
   await p.screenshot({path: require('path').resolve(__dirname, 'cat_leap.png'), clip:{x:0,y:200,width:412,height:330}});
   await g(()=>clearInterval(window.__hold));
   // cursa libera 45 s cu adversari, pe harta cu cele mai multe animale
-  await g(()=>{ __game.setTrack(3,1); __game.toLaunch(); __game.push(); });
+  await g(()=>{ __game.setTrack(2,1); __game.toLaunch(); __game.push(); });
   await p.keyboard.down('ArrowUp'); await p.waitForTimeout(45000);
   console.log(JSON.stringify(await g(()=>({racers:__game.racers.map(r=>[r.def.kind,+r.z.toFixed(0),+r.v.toFixed(0)]), animale:__game.crit.filter(c=>c.st!=='wait').map(c=>c.kind+':'+c.st+(Object.keys(c.hit).length?'*':'')).join(' ')}))));
   console.log('ERR',errs); await b.close();
