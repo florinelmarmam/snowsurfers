@@ -1577,7 +1577,7 @@ function setGtype(v){
 }
 function clearRaceFx(){
   wxBuild();
-  clock = 0; particles = []; finishOrder = []; shake = 0; fx = []; ahead = {}; sideT = {}; chaseT = {}; cer = null;
+  clock = 0; particles = []; mySmash = []; finishOrder = []; shake = 0; fx = []; ahead = {}; sideT = {}; chaseT = {}; cer = null;
   ribbonCut = false; ribbonT = 0; archShake = 0; shoveT = {}; shoveCd = {};
   camX = player.x; camZ = -CAM_BACK;
 }
@@ -1848,6 +1848,9 @@ function mpSync(){
     r.v = num(s.v, 0, 70); r.vx = num(s.vx, -30, 30); r.walk = s.w === 1; r.thr = s.bs === 1; r.dmg = num(s.dm, 0, 1);
     var en = Math.round(num(s.en, 0, 1e6));
     if (en !== r.evN){ var had = r.evN !== undefined; r.evN = en; if (had && typeof s.ev === 'string' && NETEV[s.ev] === 1) emote(r, s.ev, true); }
+    if (typeof s.sm === 'string' && s.sm !== r.smS && s.sm.length < 80){ r.smS = s.sm;      /* oamenii de zapada spulberati de el se spulbera si la mine */
+      s.sm.split(',').slice(0, 6).forEach(function(q){ var idq = +q, oq; if (!(idq >= 0)) return;
+        for (var iq=0;iq<obstacles.length;iq++){ oq = obstacles[iq]; if (oq.id === idq){ if (oq.kind === 'snowman' && !oq.dead) smash(oq, r.v, false); break; } } }); }
     if (s.fin === 1 && !r.finished){ r.finished = true; r.time = num(s.t, 0, 3600); finishOrder.push(r); startFall(r); changed = true; }
   });
   for (var i=racers.length-1;i>=0;i--){
@@ -1889,7 +1892,7 @@ function sendPresence(){
   if (mode === 'multi' && joined){
     o = {mp:1, rk:roomKey, j:myJ, lk:locked ? 1 : 0, n:nick, ch:me, st:mpPhase, g:myG, x:r2(player.x), z:r2(player.z),
       v:r2(player.v), y:r2(player.y), vx:r2(player.vx), t:r2(player.time), fin:player.finished ? 1 : 0,
-      w:player.walk ? 1 : 0, bs:player.thr ? 1 : 0, dm:Math.round(player.dmg*10)/10, mi:mapIdx, lp:laps, ev:player.ev || '', en:player.evN || 0};
+      w:player.walk ? 1 : 0, bs:player.thr ? 1 : 0, dm:Math.round(player.dmg*10)/10, mi:mapIdx, lp:laps, ev:player.ev || '', en:player.evN || 0, sm:mySmash.join(',')};
   } else {
     if (usingFb) return;
     o = {mp:0, st:'lobby', g:0};
@@ -2495,6 +2498,7 @@ function stepRacer(r, steer, dt){
         if (o.z < prevZ - 0.6) continue;
         if (o.z > r.z + 0.6) break;
         if (o.kind === 'aval' && !o.live) continue;
+        if (o.dead) continue;                             /* om de zapada deja spulberat */
         if (o.kind === 'bush'){                              /* tufis: te prinde si in salt; fara rasturnare, dar pierzi jumatate din viteza (crengutele: 35%) */
           if (Math.abs(o.x - r.x) < o.r + 0.45 && r.lastD !== o.id){
             r.lastD = o.id; r.v *= 0.5; r.boost = 0; if (r.y > 0 && r.vy > -2) r.vy = -2; burst(r, 8);
@@ -2525,6 +2529,7 @@ function stepRacer(r, steer, dt){
         }
         if (o.kind === 'rock' && r.y > 1.5) continue;     // doar saritorii buni      // sare peste bustean
         if (Math.abs(o.x - r.x) < o.r + 0.5){
+          if (o.kind === 'snowman'){ smash(o, r.v, true); if (r === player){ mySmash.push(o.id); if (mySmash.length > 6) mySmash.shift(); } }
           knockDown(r);
           break;
         }
@@ -2629,6 +2634,19 @@ function avalStep(dt){                             /* avalansele care cad: porne
     for (var q=0;q<3;q++) particles.push({x:wx - o.side*Math.random()*o.r*1.6, y:Math.random()*top*Math.max(0.15, 1 - o.t), z:o.z + (Math.random()-0.5)*5, vx:-o.side*(2 + Math.random()*5), vy:Math.random()*3, life:0.5 + Math.random()*0.4, sz:1.6});
     if (o.t > 1.6) o.ph = 2;
   }
+}
+var mySmash = [];                                          /* oamenii de zapada spulberati de mine, ultimii 6: ii afla si ceilalti jucatori */
+function smash(o, v, fresh){                               /* omul de zapada se spulbera: bulgari, palarie, morcov si carbuni sar in toate partile */
+  if (o.dead) return; o.dead = true;
+  if (!fresh && Math.abs(o.z - player.z) > DRAW) return;
+  var i, a, sp, vz = Math.min(12, (v || 0)*0.35);
+  for (i=0;i<16;i++){ a = Math.random()*6.283; sp = 2 + Math.random()*6;
+    particles.push({x:o.x + (Math.random()-0.5)*0.8, y:0.4 + Math.random()*1.8, z:o.z + 0.3, vx:Math.cos(a)*sp, vz:vz*(0.4 + Math.random()) + Math.sin(a)*2, vy:3 + Math.random()*7, life:0.9 + Math.random()*0.5, c:i % 3 ? '#ffffff' : '#dbe5f7', sz:1.6 + Math.random()*2.6}); }
+  for (i=0;i<14;i++) particles.push({x:o.x + (Math.random()-0.5)*1.2, y:0.3 + Math.random()*2, z:o.z + 0.3, vx:(Math.random()-0.5)*12, vz:vz*Math.random(), vy:2 + Math.random()*6, life:0.5 + Math.random()*0.4, c:'#ffffff', sz:0.7});
+  particles.push({x:o.x, y:2.4, z:o.z + 0.3, vx:(Math.random()-0.5)*5, vz:vz*0.8, vy:9, life:1.4, c:'#141a33', sz:2.6});        /* palaria */
+  particles.push({x:o.x, y:1.7, z:o.z + 0.3, vx:(Math.random() < 0.5 ? -1 : 1)*(3 + Math.random()*3), vz:vz, vy:6, life:1.2, c:'#f26a2e', sz:1.3});   /* morcovul */
+  particles.push({x:o.x, y:1.35, z:o.z + 0.3, vx:(Math.random()-0.5)*8, vz:vz*0.6, vy:5, life:1.2, c:'#d64a6a', sz:1.5});       /* fularul */
+  for (i=0;i<4;i++) particles.push({x:o.x, y:1 + Math.random(), z:o.z + 0.3, vx:(Math.random()-0.5)*9, vz:vz*Math.random(), vy:4 + Math.random()*4, life:1.1, c:'#141a33', sz:0.6});
 }
 function knockDown(r){
   var st = r.def.st, pre = r.v, hard = pre > 33;
@@ -3124,7 +3142,7 @@ function update(dt){
   for (var k=particles.length-1;k>=0;k--){
     var p = particles[k]; p.life -= dt;
     if (p.life <= 0){ particles.splice(k,1); continue; }
-    p.x += p.vx*dt; p.y += p.vy*dt; p.vy -= 12*dt; if (p.y < 0) p.y = 0;
+    p.x += p.vx*dt; p.y += p.vy*dt; p.vy -= 12*dt; if (p.vz){ p.z += p.vz*dt; } if (p.y < 0){ p.y = 0; p.vz = 0; p.vx *= 0.5; }
   }
   spdK += (clamp((player.v - 22)/26, 0, 1) - spdK) * Math.min(1, 3*dt);
   var ck = Math.min(1, 5*dt); CAM_BACK += ((camClose ? 6.2 : 9) - CAM_BACK)*ck; camHB += ((camClose ? 3 : 4) - camHB)*ck;
@@ -3993,7 +4011,11 @@ var SPR = {
       ctx.fillStyle = '#ff9aa6'; ctx.beginPath(); ctx.arc(bx - 0.02, by - 0.025, 0.022, 0, 7); ctx.fill();
     }
   },
-  snowman: function(){
+  snowman: function(o){
+    if (o && o.dead){                                      /* spulberat: ramane doar o movila mica de zapada */
+      ctx.fillStyle = 'rgba(70,90,150,0.25)'; ctx.beginPath(); ctx.ellipse(0, 0.02, 1.0, 0.2, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = '#f4f7fd'; ctx.beginPath(); ctx.ellipse(-0.15, -0.14, 0.75, 0.3, 0, 0, 7); ctx.fill(); ctx.beginPath(); ctx.ellipse(0.4, -0.08, 0.4, 0.2, 0, 0, 7); ctx.fill();
+      return; }
     shadow(0.95);
     if (sprite('snowman', 2.6, 3.4)) return;
     ctx.fillStyle = '#c9d5f0'; ctx.beginPath(); ctx.arc(0.06, -0.72, 0.78, 0, 7); ctx.fill();
@@ -4797,7 +4819,7 @@ function frame(t){
   if (state === 'done') cerTick(dt);
   requestAnimationFrame(frame);
 }
-window.__game = {get critters(){ return critters; }, inVale:inVale, fenceD:fenceD, shoreD:shoreD, zoneK:zoneK, forkGeo:forkGeo, hwAt:hwAt, get forks(){ return MAP.fork || []; }, get lofts(){ return lofts; }, get kicks(){ return kicks; }, zoneAt:zoneAt, get scenery(){ return scenery; }, bowlGeo:bowlGeo, get streams(){ return streams; }, jump:function(){ jump(player); }, img:IMG, fix:fixToggle, setGtype:setGtype, get picks(){ return loot; }, SV:SV, noCliff:function(){ cliffCv = {}; }, setMode:function(m){ mode = m; }, beginMp:function(g){ beginMp(g); }, setWx:function(k){ wxKeys = [{z:-1e9, k:k}]; wxI = 0; }, get wx(){ return wxKeys.map(function(q){ return [Math.round(q.z), q.k]; }); }, gorges:function(){ return MAP.gorge; }, get obs(){ return obstacles; }, get razz(){ return razzBuf ? razzBuf.duration : 0; }, get crit(){ return critters; }, get ices(){ return ices; }, get wind(){ return wind ? {on:wind.on, air:wind.air.g.gain.value, run:wind.run.g.gain.value, roar:wind.roar.g.gain.value} : null; }, emote:function(i,t){ emote(racers[i],t); }, get cer(){ return cer; }, get flakesOn(){ return Math.min(flakes.length, Math.round(WX[0]*420*(1 - 0.94*((state === 'race' && MAP.zone && tunK(camZ + CAM_BACK)) || {k:0}).k))); }, cx:function(z){ return center(z); }, setTrack:function(a,b){ setTrack(a,b,false); }, get branches(){ return branches.map(function(b){ return [Math.round(b.z), +((b.x0+b.x1)/2).toFixed(1)]; }); }, get track(){ return {map:mapIdx, laps:laps, L:L, LAP:LAP, obs:obstacles.length, traps:traps.map(function(t){ return [t.kind, Math.round(t.z), +t.x.toFixed(1)]; }), hills:MAP.hills}; },get racers(){ return racers; }, get mp(){ return {mode:mode, phase:mpPhase, net:netState, peers:mpPeers().length, joined:joined, locked:locked, host:amHost()}; },get state(){ return state; }, get player(){ return player; }, toLaunch:toLaunch, push:push, knock:function(i,d){ knockOff(racers[i], d||1); }, jump:function(){ jump(player); }};
+window.__game = {get critters(){ return critters; }, smash:smash, get particles(){ return particles; }, get mySmash(){ return mySmash; }, inVale:inVale, fenceD:fenceD, shoreD:shoreD, zoneK:zoneK, forkGeo:forkGeo, hwAt:hwAt, get forks(){ return MAP.fork || []; }, get lofts(){ return lofts; }, get kicks(){ return kicks; }, zoneAt:zoneAt, get scenery(){ return scenery; }, bowlGeo:bowlGeo, get streams(){ return streams; }, jump:function(){ jump(player); }, img:IMG, fix:fixToggle, setGtype:setGtype, get picks(){ return loot; }, SV:SV, noCliff:function(){ cliffCv = {}; }, setMode:function(m){ mode = m; }, beginMp:function(g){ beginMp(g); }, setWx:function(k){ wxKeys = [{z:-1e9, k:k}]; wxI = 0; }, get wx(){ return wxKeys.map(function(q){ return [Math.round(q.z), q.k]; }); }, gorges:function(){ return MAP.gorge; }, get obs(){ return obstacles; }, get razz(){ return razzBuf ? razzBuf.duration : 0; }, get crit(){ return critters; }, get ices(){ return ices; }, get wind(){ return wind ? {on:wind.on, air:wind.air.g.gain.value, run:wind.run.g.gain.value, roar:wind.roar.g.gain.value} : null; }, emote:function(i,t){ emote(racers[i],t); }, get cer(){ return cer; }, get flakesOn(){ return Math.min(flakes.length, Math.round(WX[0]*420*(1 - 0.94*((state === 'race' && MAP.zone && tunK(camZ + CAM_BACK)) || {k:0}).k))); }, cx:function(z){ return center(z); }, setTrack:function(a,b){ setTrack(a,b,false); }, get branches(){ return branches.map(function(b){ return [Math.round(b.z), +((b.x0+b.x1)/2).toFixed(1)]; }); }, get track(){ return {map:mapIdx, laps:laps, L:L, LAP:LAP, obs:obstacles.length, traps:traps.map(function(t){ return [t.kind, Math.round(t.z), +t.x.toFixed(1)]; }), hills:MAP.hills}; },get racers(){ return racers; }, get mp(){ return {mode:mode, phase:mpPhase, net:netState, peers:mpPeers().length, joined:joined, locked:locked, host:amHost()}; },get state(){ return state; }, get player(){ return player; }, toLaunch:toLaunch, push:push, knock:function(i,d){ knockOff(racers[i], d||1); }, jump:function(){ jump(player); }};
 resetRace(); resize(); drawPortraits();
 requestAnimationFrame(frame);
 })();
