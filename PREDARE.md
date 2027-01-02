@@ -5,7 +5,7 @@ Joc original de săniuș pseudo-3D, într-un singur fișier `index.html` (canvas
 
 - Repo GitHub: `florinelmarmam/snowsurfers`, ramura `main`, fișierul `index.html` din rădăcină.
 - Site (GitHub Pages): https://florinelmarmam.github.io/snowsurfers/ (pentru a ocoli cache-ul: `?v=110`).
-- Versiune publicată: **v1.18** (02.01.2027; commitul e ultimul „v1.18" din `git log main`). Versiuni dinainte: v1.17 (`26adde0`), v1.16 (`012809f`), v1.15 (`cfe6055`), v1.14 (`885e6e7`), v1.13 (`e3d6f95`), v1.12 (`127a641`), v1.11 (`fbd1589`), v1.10 (`819444e`). Sursa de adevăr e `index.html` din `main`.
+- Versiune publicată: **v1.18** (02.01.2027; commitul publicat e `090dbde`, „Pereti de doua ori mai inalti”, aflat imediat după commitul „v1.18”). Versiuni dinainte: v1.17 (`26adde0`), v1.16 (`012809f`), v1.15 (`cfe6055`), v1.14 (`885e6e7`), v1.13 (`e3d6f95`), v1.12 (`127a641`), v1.11 (`fbd1589`), v1.10 (`819444e`). Sursa de adevăr e `index.html` din `main`.
 
 ## Reguli de lucru (obligatorii)
 1. **Sunetele se validează întâi ca fișiere .wav trimise în conversație.** Abia după validare intră în `index.html`.
