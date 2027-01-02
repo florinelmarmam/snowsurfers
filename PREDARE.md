@@ -128,5 +128,6 @@ Florin a cerut trasee cu peisaj propriu (01.01.2027) și a trimis poze de reper 
   - `ramp:[[z, lungimea golului, 1 = de gheață]]`: trambulină (`kicker`) urmată de un gol; sania e aruncată automat (`r.gk` = 12, zbor de 1,7–2,1 s, vârf ~4,3 m, ~48 m la 30 m/s). Adversarii nu mai sar singuri înaintea ei. `icez` = drum de gheață (direcția răspunde la 30%).
   - Test: `dev/test_creste.js` (capturi `dev/creste_*.png`, cădere, nămeți, trambuline, o tură cu adversari). `dev/test_valea.js` are acum `T = 2`; `test_animale` și `test_cursa` folosesc indexul 2 pentru Valea.
   - Viteză de desenare pe mașina de test: nămeți 60, creastă 50, trambulină 60 cadre/s.
+- **În tuneluri nu mai ninge** (cerut, toate traseele): în tunelul de conifere și în peștera de gheață (`tunK` la poziția saniei) rămân 6% din fulgi, duși pieziș de curent și căzând mai încet; albirea aerului de la ninsoarea deasă scade la fel. Pe drumul îngust dintre brazi (`brazi`) ninge normal, fiindcă e deschis deasupra.
 - Capcană la capturi: `__game.push()` pornește „Avânt”, care desenează linii albe radiale de viteză — nu sunt o eroare de desen.
 - `index.html` a crescut de la circa 1,2 MB la circa 1,66 MB (imaginile noi).
