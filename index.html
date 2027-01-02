@@ -943,6 +943,13 @@ function tunK(z){                                  /* cat de adanc in tunel e pu
   for (var i=0;i<zs.length;i++) if ((zs[i][2] === 'tunel' || zs[i][2] === 'gheata') && zz > zs[i][0] && zz < zs[i][1]) return {k:smooth01((zz - zs[i][0])/14)*smooth01((zs[i][1] - zz)/14), ice:zs[i][2] === 'gheata'};
   return null;
 }
+function lakeGeo(z){                               /* lacul la z: partea (s), malul dinspre drum (a) si malul celalalt (b), masurate de la mijlocul drumului; malurile sunt neregulate si se inchid la capete */
+  var lk = MAP.zone ? lakeK(z) : 0; if (!lk) return null;
+  var k = Math.abs(lk), h = hwAt(z), zi = Math.round(z/4);
+  var a = h + 3 + 34*(1 - k) + 1.1*hash2(zi, 91) + 0.9*Math.sin(z*0.23) + 0.5*Math.sin(z*0.61);
+  var b = h + 54 - 17*(1 - k) + 3*Math.sin(z*0.07) + 1.6*Math.sin(z*0.29) + 1.5*hash2(zi, 93);
+  return {s:lk > 0 ? 1 : -1, a:a, b:Math.max(a, b)};
+}
 function fenceD(z, sd){                            /* cat de departe de mijlocul drumului e gardul de pe partea sd; 0 = fara gard. Pe ulita gardul e lipit de drum */
   if (!MAP.zone) return 0;
   var zn = zoneAt(z), h = hwAt(z);
@@ -1095,6 +1102,15 @@ function buildTrack(){
     }
     (MAP.zone || []).forEach(function(zd, zi2){           /* tuneluri de conifere, drumuri inguste intre conifere, pestera de gheata */
       var za = zd[0], zb = zd[1], zt = zd[2], rt = rngMake(MAP.seed + 500 + zi2), q;
+      if (zt.indexOf('lac') === 0){                         /* malul celalalt al lacului: brazi si bolovani; pe malul dinspre drum, cativa bolovani ninsi */
+        for (q = za + 6; q < zb - 4; q += 5.5){
+          var Lg = lakeGeo(q); if (!Lg) continue;
+          scenery.push({kind:'fir', z:q+off, x:center(q) + Lg.s*(Lg.b + 2.5 + rt()*7), h:5 + rt()*4, rib:1});
+          if (rt() < 0.3) scenery.push({kind:'rock', id:Math.round(q), z:q+off, x:center(q) + Lg.s*(Lg.b + 0.6), rib:1});
+          if (rt() < 0.22 && Lg.b - Lg.a > 8) scenery.push({kind:'rock', id:Math.round(q) + 1, z:q+off, x:center(q) + Lg.s*(Lg.a - 0.5), rib:1});
+          if (rt() < 0.3 && Lg.b - Lg.a > 14) scenery.push({kind:'rock', id:Math.round(q) + 2, z:q+off, x:center(q) + Lg.s*(Lg.a + 2.5 + rt()*7), rib:1});      /* bolovan ninsi iesit din apa */
+        }
+      }
       if (zt === 'tunel' || zt === 'brazi'){
         for (sd=-1; sd<=1; sd+=2){
           for (q = za + (sd > 0 ? 2.2 : 0); q < zb; q += 4.4){ var th1 = (zt === 'tunel' ? 10 : 8) + rt()*4; scenery.push({kind:'fir', z:q+off, x:center(q) + sd*(hwAt(q) + (zt === 'tunel' ? 0.2 : 0.29)*th1 + rt()*0.6), h:th1}); }
@@ -3287,16 +3303,29 @@ function drawGround(){
         }
       }
     }
-    var lk = MAP.zone ? lakeK(z + 2) : 0;
-    if (lk){                                           /* lac de munte, pe jumatate inghetat: gheata la mal, apa inchisa, sloiuri, dungi de lumina */
-      var ls = lk > 0 ? 1 : -1, la = 3.0 + 34*(1 - Math.abs(lk)), lzi = Math.floor(z/4), lq;
-      quad(z, z1, c0 + ls*(h0 + la - 1.4), c0 + ls*(h0 + 72), c1 + ls*(h1 + la - 1.4), c1 + ls*(h1 + 72), mix([176,212,236], FOG, t));
-      quad(z, z1, c0 + ls*(h0 + la + 1.2), c0 + ls*(h0 + 70), c1 + ls*(h1 + la + 1.2), c1 + ls*(h1 + 70), mix(even ? [40,84,124] : [44,90,130], FOG, t));
-      if (lzi % 3 === 0) quad(z, z + 0.7, c0 + ls*(h0 + la + 8), c0 + ls*(h0 + 60), c0 + ls*(h0 + la + 10), c0 + ls*(h0 + 56), mix([92,142,182], FOG, t));
-      for (lq=0;lq<2;lq++){
-        var lh = hash2(lzi, lq + 40); if (lh > 0.62) continue;
-        var lx = h0 + la + 4 + 56*hash2(lzi, lq + 41), lw = 2.5 + 9*lh;
-        quad(z + 0.4, z + 1.6 + 2.2*lh, c0 + ls*lx, c0 + ls*(lx + lw), c0 + ls*(lx + 0.9), c0 + ls*(lx + lw - 0.7), mix([214,234,248], FOG, t));
+    var L0 = MAP.zone ? lakeGeo(z) : null, L1 = MAP.zone ? lakeGeo(z1) : null;
+    if (L0 || L1){                                     /* lac de munte: apa inchisa la culoare, maluri groase de zapada, neregulate, ca la parau */
+      if (!L0) L0 = {s:L1.s, a:(L1.a + L1.b)/2, b:(L1.a + L1.b)/2}; if (!L1) L1 = {s:L0.s, a:(L0.a + L0.b)/2, b:(L0.a + L0.b)/2};
+      var ls = L0.s, lzi = Math.floor(z/4), lq, wd0 = L0.b - L0.a, wd1 = L1.b - L1.a;
+      var LQ = function(za_, zb_, a0, b0, a1, b1, col){ quad(za_, zb_, c0 + ls*(ls > 0 ? a0 : b0), c0 + ls*(ls > 0 ? b0 : a0), c1 + ls*(ls > 0 ? a1 : b1), c1 + ls*(ls > 0 ? b1 : a1), mix(col, FOG, t)); };
+      LQ(z, z1, L0.a - 2.2, L0.b + 2.6, L1.a - 2.2, L1.b + 2.6, [216,225,244]);                       /* zapada se lasa spre apa */
+      LQ(z, z1, L0.a - 0.7, L0.b + 0.2, L1.a - 0.7, L1.b + 0.2, [148,164,202]);                       /* umbra de sub malul dinspre drum */
+      LQ(z, z1, L0.a, L0.b, L1.a, L1.b, even ? [30,48,80] : [36,56,90]);                              /* apa */
+      if (wd0 > 6 && wd1 > 6){
+        LQ(z, z1, L0.a + wd0*0.55, L0.b, L1.a + wd1*0.55, L1.b, even ? [52,76,116] : [58,84,126]);     /* spre malul celalalt apa prinde lumina cerului */
+        LQ(z, z1, L0.a + wd0*0.8, L0.b, L1.a + wd1*0.8, L1.b, even ? [78,104,146] : [84,112,154]);
+        LQ(z, z1, L0.b - 1.6, L0.b, L1.b - 1.6, L1.b, [112,134,172]);                                   /* oglindirea malului de zapada */
+      }
+      LQ(z, z1, L0.b, L0.b + 0.9, L1.b, L1.b + 0.9, [108,126,170]);                                   /* fata malului celalalt, in umbra */
+      LQ(z, z1, L0.b + 0.9, L0.b + 1.5, L1.b + 0.9, L1.b + 1.5, [250,252,255]);                       /* buza lui de zapada, luminata */
+      for (lq=0;lq<3;lq++){                            /* incretituri de vant: dungi subtiri, mai deschise */
+        var lh = hash2(lzi, lq + 40), lx = L0.a + 1.5 + (wd0 - 3)*hash2(lzi, lq + 41), lw = 2 + 7*lh; if (wd0 < 7 || lh > 0.7) continue;
+        LQ(z + 0.5 + 2.4*lh, z + 0.75 + 2.4*lh, lx, Math.min(L0.b - 1, lx + lw), lx + 0.6, Math.min(L0.b - 1, lx + lw - 0.5), [104,128,168]);
+      }
+      if (hash2(lzi, 47) < 0.4 && wd0 > 9){            /* sloi acoperit de zapada, aproape de mal */
+        var fx = (hash2(lzi, 48) < 0.5 ? L0.a + 0.8 + 3*hash2(lzi, 49) : L0.b - 4.5 + 2.5*hash2(lzi, 49)), fw = 1.2 + 2.2*hash2(lzi, 50);
+        LQ(z + 0.9, z + 2.5, fx - 0.15, fx + fw + 0.15, fx + 0.25, fx + fw - 0.25, [96,112,150]);
+        LQ(z + 1.1, z + 2.5, fx, fx + fw, fx + 0.35, fx + fw - 0.35, [244,248,254]);
       }
     }
   }
