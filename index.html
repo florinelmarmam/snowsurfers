@@ -913,7 +913,7 @@ function zoneAt(z){                                /* felul peisajului: 'sat', '
   for (var i=0;i<zs.length;i++) if (zz >= zs[i][0] && zz < zs[i][1]) return zs[i][2];
   return 'padure';
 }
-var STREAM_L = 2.6, BRIDGE_W = 2.3, streams = [];
+var STREAM_L = 3.6, BRIDGE_W = 2.3, streams = [];
 function streamNear(z, m){ var ss = MAP.stream || [], zz = wrapZ(MAP, z); for (var i=0;i<ss.length;i++) if (zz > ss[i][0] - m && zz < ss[i][0] + STREAM_L + m) return true; return false; }
 function fenceD(z, sd){                            /* cat de departe de mijlocul drumului e gardul de pe partea sd; 0 = fara gard. Pe ulita gardul e lipit de drum */
   if (!MAP.zone) return 0;
@@ -1057,6 +1057,12 @@ function buildTrack(){
     }
     (MAP.stream || []).forEach(function(sm, si){         /* paraie partial inghetate: peste unele e podet cu balustrade, peste altele se sare */
       var sz = sm[0], so = sm[1] ? (hash2(si, MAP.seed % 97)*2 - 1)*Math.max(0, hwAt(sz) - BRIDGE_W - 1.2) : 0, q;
+      for (sd=-1; sd<=1; sd+=2) scenery.push({kind:'sign', z:sz-70+off, x:center(sz-70) + sd*(hwAt(sz-70) + 1.3)});     /* semn inainte de parau */
+      for (sd=-1; sd<=1; sd+=2) for (q=0;q<5;q++){           /* bolovani ninsi si tufe pe maluri, in afara drumului: paraul se vede de departe */
+        var rh = hash2(si*7 + q, sd + 2), rx = hwAt(sz) + 1.6 + q*3.4 + 2*rh, rzz = sz + (rh > 0.5 ? -1.6 - 2*hash2(q, si + sd) : STREAM_L + 1.2 + 2*hash2(q, si + sd));
+        if (sm[1] && Math.abs(center(rzz) + sd*rx - (center(sz + STREAM_L/2) + so)) < BRIDGE_W + 1.5) continue;
+        scenery.push(q % 3 === 1 ? {kind:'bush', id:q + si, z:rzz+off, x:center(rzz) + sd*rx} : {kind:'rock', id:q + si*2, z:rzz+off, x:center(rzz) + sd*rx});
+      }
       streams.push({id:k*10 + si, z:sz+off, len:STREAM_L, bridge:!!sm[1], off:so, x:center(sz + STREAM_L/2) + so, w:BRIDGE_W});
       if (sm[1]) for (sd=-1; sd<=1; sd+=2) for (q=0;q<4;q++){
         var bz0 = sz - 2.4 + q*(STREAM_L + 4.8)/3;
@@ -2492,7 +2498,7 @@ function aiSteer(r){
     if (sm.z + sm.len < r.z) continue;
     if (sm.z > r.z + look + 18) break;
     if (sm.bridge) target = clamp(target, sm.x - sm.w + 1.2, sm.x + sm.w - 1.2);
-    else if (sm.z - r.z < r.v*0.22 + 0.8) jump(r);
+    else if (sm.z - r.z < r.v*0.1 + 0.7) jump(r);
     break;
   }
   var cz = center(r.z + 4), hz = Math.min(hwAt(r.z), hwAt(r.z + 25)) - 0.9;
@@ -3053,17 +3059,40 @@ function drawGround(){
     quad(z, z1, c0-h0-0.9, c0+h0+0.9, c1-h1-0.9, c1+h1+0.9, mix(h0 < HW - 0.3 ? NARB : BANK, FOG, t));
     quad(z, z1, c0-h0, c0+h0, c1-h1, c1+h1, mix(up ? (even?UP_A:UP_B) : (even?SNOW_A:SNOW_B), FOG, t));
   }
-  for (i=0;i<streams.length;i++){                    /* paraul: gheata la maluri, apa inchisa la mijloc, sloiuri; podetul e din scanduri ninse */
+  for (i=0;i<streams.length;i++){                    /* paraul: un sant cu apa care curge, cu 0,8 m sub zapada; se vede malul din fata, gheata de la maluri si sloiuri */
     var sm = streams[i];
-    if (sm.z + sm.len < camZ || sm.z > camZ + DRAW) continue;
+    if (sm.z + sm.len < camZ + 0.7 || sm.z > camZ + DRAW) continue;
     var smp = proj(sm.x, sm.z); if (smp && hiddenAt(smp)) continue;
-    var sc = center(sm.z + sm.len/2), sf = fogT(sm.z - camZ), sq;
-    quad(sm.z - 2.2, sm.z + sm.len + 2.2, sc - 70, sc + 70, sc - 70, sc + 70, mix([214,224,244], FOG, sf));          /* malul: zapada lasata spre apa */
-    quad(sm.z - 1.1, sm.z + sm.len + 1.1, sc - 70, sc + 70, sc - 70, sc + 70, mix([178,212,236], FOG, sf));          /* gheata de la mal */
-    quad(sm.z, sm.z + sm.len, sc - 70, sc + 70, sc - 70, sc + 70, mix([44,72,104], FOG, sf));
-    for (sq=-8;sq<=8;sq++){
-      var ih = hash2(sq, sm.id + 3), ix = sc + sq*5 + ih*3, il = 0.5 + 1.3*hash2(sq, sm.id + 9), iz = sm.z + (sm.len - il)*hash2(sq + 40, sm.id);
-      quad(iz, iz + il, ix, ix + 1.6 + 2.2*ih, ix + 0.3, ix + 1.9 + 2.2*ih, mix(ih > 0.5 ? [214,232,246] : [120,156,190], FOG, sf));
+    var sc = center(sm.z + sm.len/2), sf = fogT(sm.z - camZ), sq, SD = 0.22, z1s = sm.z + sm.len, d0s = Math.max(0.7, sm.z - camZ), d1s = z1s - camZ;
+    var gY = CAM_H + camG - hgt(sm.z + sm.len/2), yTop = HOR + gY*F/d1s, yWat = HOR + (gY + SD)*F/d1s, yNear = HOR + gY*F/d0s;
+    var IW = 3.4;                                      /* pod de gheata la fiecare mal: pe el se merge; apa e doar pe mijloc */
+    quad(sm.z - IW - 1.2, z1s + IW + 1.2, sc - 70, sc + 70, sc - 70, sc + 70, mix([204,216,240], FOG, sf));           /* zapada lasata spre parau */
+    quad(sm.z - IW, z1s + IW, sc - 70, sc + 70, sc - 70, sc + 70, mix([150,200,232], FOG, sf));                      /* gheata */
+    for (sq=-7;sq<=7;sq++){                            /* luciu si crapaturi pe gheata */
+      var gh = hash2(sq, sm.id + 31), gx = sc + sq*6 + 4*gh, gz = gh > 0.5 ? sm.z - IW + 0.3 + 2.2*hash2(sq, sm.id + 33) : z1s + 0.4 + 2.2*hash2(sq, sm.id + 33);
+      quad(gz, gz + 0.5, gx, gx + 2 + 3*gh, gx + 0.8, gx + 2.8 + 3*gh, mix([226,242,252], FOG, sf));
+      quad(gz + 0.1, gz + 0.9, gx - 2.2, gx - 2.05, gx - 1.5, gx - 1.35, mix([104,150,196], FOG, sf));
+    }
+    ctx.fillStyle = mix([96,128,168], FOG, sf); ctx.fillRect(0, yTop - 0.5, W, yWat - yTop + 1);                       /* malul din fata, in umbra */
+    ctx.fillStyle = mix([236,244,252], FOG, sf); ctx.fillRect(0, yTop - 0.5, W, Math.max(1, (yWat - yTop)*0.22));     /* buza de zapada a malului */
+    if (yNear > yWat){
+      var wg = ctx.createLinearGradient(0, yWat, 0, yNear); wg.addColorStop(0, mix([18,46,78], FOG, sf)); wg.addColorStop(1, mix([40,86,128], FOG, sf));
+      ctx.fillStyle = wg; ctx.fillRect(0, yWat, W, yNear - yWat);
+      ctx.save(); ctx.beginPath(); ctx.rect(0, yWat, W, yNear - yWat); ctx.clip(); ctx.lineCap = 'round';
+      for (sq=0;sq<26;sq++){                           /* apa curge de la stanga la dreapta: dungi de lumina care se misca, plus sloiuri prinse de mal */
+        var h1 = hash2(sq, sm.id + 3), h2 = hash2(sq, sm.id + 9), zt = sm.z + sm.len*(0.06 + 0.9*h2), dt2 = zt - camZ; if (dt2 < 0.7) continue;
+        var st = F/dt2, wy = HOR + (gY + SD)*st, wx = sc - 45 + (((h1 + clock*(0.05 + 0.06*h2)) % 1) + 1) % 1*90, wl = 1.2 + 3*h1;
+        ctx.strokeStyle = 'rgba(206,234,255,' + (0.3 + 0.45*h2)*(1 - sf) + ')'; ctx.lineWidth = Math.max(1, 0.1*st);
+        ctx.beginPath(); ctx.moveTo(W/2 + (wx - camX)*st, wy); ctx.quadraticCurveTo(W/2 + (wx + wl/2 - camX)*st, wy - 0.12*st*Math.sin(clock*3 + sq), W/2 + (wx + wl - camX)*st, wy); ctx.stroke();
+      }
+      for (sq=-9;sq<=9;sq++){
+        var ih = hash2(sq, sm.id + 21), far = ih > 0.5, iz = far ? z1s - 0.15 - 0.5*hash2(sq, sm.id + 5) : sm.z + 0.2 + 0.5*hash2(sq, sm.id + 5), di = iz - camZ; if (di < 0.7) continue;
+        var si = F/di, iy = HOR + (gY + SD)*si, ix = sc + sq*4.6 + 3*ih, iw = 1.4 + 2.4*hash2(sq, sm.id + 13);
+        ctx.fillStyle = mix(far ? [214,232,246] : [232,242,252], FOG, sf);
+        ctx.beginPath(); ctx.ellipse(W/2 + (ix - camX)*si, iy, iw*si/2, Math.max(1.2, 0.16*si), 0, 0, 7); ctx.fill();
+      }
+      ctx.restore();
+      ctx.fillStyle = mix([150,172,212], FOG, sf); ctx.fillRect(0, yNear - Math.max(1, 0.05*F/d0s), W, Math.max(1, 0.05*F/d0s));            /* muchia malului dinspre noi */
     }
     if (sm.bridge){
       var b0 = sm.z - 2.4, b1 = sm.z + sm.len + 2.4;

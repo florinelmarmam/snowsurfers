@@ -20,7 +20,7 @@ const path = require('path');
   /* apa si podet */
   for (const [nm, z, dx, jump] of [['podet, pe mijloc', 560, 0, 0], ['podet, pe langa', 560, 5.5, 0], ['parau de sarit, fara salt', 2480, 0, 0], ['parau de sarit, cu salt', 2480, 0, 1]]){
     console.log(nm + ':', await p.evaluate(async ([z, dx, jump])=>{ const pl=__game.player, sm=__game.streams.find(s=>Math.abs(s.z-z)<1); pl.z=z-14; pl.x=sm.x+dx; pl.vx=0; pl.dmg=0; pl.v=18; pl.y=0; pl.vy=0; pl.stun=0; pl.wetId=-1; pl.railId=-1; let vmin=99, j=false;
-      const h=setInterval(()=>{ if (pl.z < z-6) { pl.x=sm.x+dx; pl.vx=0; pl.v=18; } if (jump && !j && pl.z > z-5){ j=true; __game.jump(); } if (pl.z > z-1 && pl.z < z+8) vmin=Math.min(vmin, pl.v); },4);
+      const h=setInterval(()=>{ if (pl.z < z-6) { pl.x=sm.x+dx; pl.vx=0; pl.v=18; } if (jump && !j && pl.z > z-2.5){ j=true; __game.jump(); } if (pl.z > z-1 && pl.z < z+8) vmin=Math.min(vmin, pl.v); },4);
       await new Promise(r=>setTimeout(r,1800)); clearInterval(h);
       return 'viteza minima la trecere ' + vmin.toFixed(1) + ' m/s, sanie stricata ' + Math.round(pl.dmg*100) + '%, mesaj „' + document.getElementById('toast').textContent + '”'; }, [z, dx, jump]));
     await p.waitForTimeout(1200);
