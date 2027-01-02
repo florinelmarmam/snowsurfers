@@ -1,17 +1,17 @@
-# Derdeluș — document de predare (stare la v1.17 · 01.01.2027)
+# Derdeluș — document de predare (stare la v1.18 · 02.01.2027)
 
 ## Ce este
 Joc original de săniuș pseudo-3D, într-un singur fișier `index.html` (canvas + JavaScript, singura bibliotecă externă e Firebase, pentru multiplayer). Patru personaje: Vulpea, Iepurele, Lupul, Bursucul. Patru trasee, ultimul e „Valea Capcanelor".
 
 - Repo GitHub: `florinelmarmam/snowsurfers`, ramura `main`, fișierul `index.html` din rădăcină.
 - Site (GitHub Pages): https://florinelmarmam.github.io/snowsurfers/ (pentru a ocoli cache-ul: `?v=110`).
-- Versiune publicată: **v1.17** (01.01.2027; commitul e ultimul „v1.17" din `git log main`). Versiuni dinainte: v1.16 (`012809f`), v1.15 (`cfe6055`), v1.14 (`885e6e7`), v1.13 (`e3d6f95`), v1.12 (`127a641`), v1.11 (`fbd1589`), v1.10 (`819444e`). Sursa de adevăr e `index.html` din `main`.
+- Versiune publicată: **v1.18** (02.01.2027; commitul e ultimul „v1.18" din `git log main`). Versiuni dinainte: v1.17 (`26adde0`), v1.16 (`012809f`), v1.15 (`cfe6055`), v1.14 (`885e6e7`), v1.13 (`e3d6f95`), v1.12 (`127a641`), v1.11 (`fbd1589`), v1.10 (`819444e`). Sursa de adevăr e `index.html` din `main`.
 
 ## Reguli de lucru (obligatorii)
 1. **Sunetele se validează întâi ca fișiere .wav trimise în conversație.** Abia după validare intră în `index.html`.
 2. **Jocul rămâne original**: fără nume, personaje, artă sau niveluri din alt joc.
 3. **Nu se publică fără un „Urcă vX pe main" explicit.** După fiecare push se urmărește rularea „pages build and deployment" (`gh run watch`) și se confirmă doar la succes. O dată, la începutul proiectului, rulările au stat blocate 12 ore; cauza a rămas necunoscută.
-4. Eticheta de versiune din meniu (`id="ver"`, format `v1.17 · 01.01.2027`) se crește la fiecare versiune. Verificarea automată de versiune (`verCheck`) citește exact acest format.
+4. Eticheta de versiune din meniu (`id="ver"`, format `v1.18 · 02.01.2027`) se crește la fiecare versiune. Verificarea automată de versiune (`verCheck`) citește exact acest format.
 5. Lucru pe etape: o captură sau o probă înainte de a aplica peste tot, confirmare la fiecare etapă.
 6. Răspunsuri în română, directe; nelămuririle prin formular cu opțiuni. La erori, se verifică întâi codul propriu, cu test, fără presupuneri.
 7. Asistentul nu poate asculta sunetele și nu poate descărca de pe site-uri de sunete sau imagini (rețea restricționată). Sunetele reale le descarcă Florin (folosește `pixabay.com/sound-effects`) și le trimite în conversație.
@@ -96,7 +96,9 @@ Supraviețuire în multiplayer (concurs: câștigă cine rezistă cel mai mult),
 - v1.13: `index.html` are circa 1,05 MB; neverificat timpul de încărcare și fluiditatea pe telefon, mai ales în chei.
 - v1.14: echilibrul Supraviețuirii nu e măsurat (cât rezistă adversarii, dacă e prea ușor); sunetul monedei e pus fără .wav de validare, cu acordul lui Florin; „nesfârșit" înseamnă 30 de ture.
 
-## În lucru pe ramura de lucru (nepublicat): refacerea celor patru trasee
+## Nou în v1.18 (publicat pe main la 02.01.2027): refacerea celor patru trasee
+
+Tot ce e descris mai jos ca „nepublicat” sau „pe ramură” a fost publicat în v1.18. Secțiunea „Ce există în v1.17” de mai sus descrie baza rămasă valabilă.
 Florin a cerut trasee cu peisaj propriu (01.01.2027) și a trimis poze de reper (doar reper; nu intră în joc). Ordinea etapelor: satul, apoi restul, cu confirmare la fiecare.
 - **Cerința pe trasee**: 1. Derdelușul satului (sat, ulițe, margine de pădure, pârâiașe); 2. Serpentina (chei, lacuri, pereți cu țurțuri, 2 tuneluri de conifere și 2 drumuri înguste pe tură, peșteră de gheață); 3. Valea Capcanelor (pădure, văi-căldare, podețe întregi și rupte, prăpăstii de sărit, animale pe zone: pădure fără miel și șobolan, văi fără pisică și șoareci, peșteră de gheață); 4. Pe crestele munților, în locul Dealului Mare (cărări înguste pe creastă, pereți de zăpadă tăiați, fără urși și mistreți sus, salt mare de pe un prag urmat de un jgheab de gheață). Pe creste și în văi înguste: arcade și stâlpi de stâncă (idee luată din capturi ale altui joc; forma se face în stilul nostru, nu se copiază).
 - **Răspunsuri din formular**: animalele traseului 3 pe zone; cine nu sare prăpastia cade, pierde 30% din sanie și e repus după ea; gardurile și balustradele sunt obstacol; pârâul se trece pe podeț sau prin săritură.
