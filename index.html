@@ -922,6 +922,15 @@ function zoneAt(z){                                /* felul peisajului: 'sat', '
 var STREAM_L = 3.6, BRIDGE_W = 2.3, CHASM_L = 6, streams = [];
 function inVale(z){ var v = MAP.vale; if (!v) return false; var zz = wrapZ(MAP, z); return zz > v[0] && zz < v[1]; }
 function streamNear(z, m){ var ss = MAP.stream || [], zz = wrapZ(MAP, z); for (var i=0;i<ss.length;i++) if (zz > ss[i][0] - m && zz < ss[i][0] + STREAM_L + m) return true; return false; }
+/* paraul nu doar taie drumul: vine din departare de-a lungul lui, pe partea sm.side, coteste, trece drumul si pleaca drept in partea cealalta.
+   Asa se vede in lungime, dinainte. ribD = cat de departe de mijlocul drumului e firul apei pe partea sd, la z (0 = acolo nu e parau); RIBU = cat de departe de trecere (0..1) */
+var RIBU = 0;
+function ribD(sm, z, sd){
+  var zl = z - sm.z, L = sm.rib, u;
+  if (!L || sd !== sm.side || zl < -0.01 || zl > sm.len + L + 0.01) return 0;
+  u = Math.max(0, zl - sm.len)/L;
+  RIBU = u; return hwAt(z) + 6.4 + 5*u + 1.5*Math.sin(u*8 + sm.id)*Math.min(1, u*5);
+}
 function lakeK(z){                                 /* lacul: 0 = fara, altfel cat de aproape de drum a ajuns malul (0..1), cu semnul partii pe care e */
   var zs = MAP.zone; if (!zs) return 0;
   var zz = wrapZ(MAP, z);
@@ -1114,7 +1123,15 @@ function buildTrack(){
         if (sm[1] && Math.abs(center(rzz) + sd*rx - (center(sz + STREAM_L/2) + so)) < BRIDGE_W + 1.5) continue;
         scenery.push(q % 3 === 1 ? {kind:'bush', id:q + si, z:rzz+off, x:center(rzz) + sd*rx} : {kind:'rock', id:q + si*2, z:rzz+off, x:center(rzz) + sd*rx});
       }
-      streams.push({id:k*10 + si, z:sz+off, len:STREAM_L, bridge:sm[1] === 1, broken:sm[1] === 2, off:so, x:center(sz + STREAM_L/2) + so, w:BRIDGE_W});
+      var st = {id:k*10 + si, z:sz+off, len:STREAM_L, bridge:sm[1] === 1, broken:sm[1] === 2, off:so, x:center(sz + STREAM_L/2) + so, w:BRIDGE_W, rib:0, side:si % 2 ? -1 : 1};
+      var rl = 0, zq2, zk;                                 /* cat de lung poate fi firul de pe margine: pana unde nu da de vale, tunel, pestera sau lac */
+      for (q = 10; q <= 120; q += 10){ zq2 = sz + STREAM_L + q; zk = zoneAt(zq2); if (bowlGeo(zq2) || zk === 'tunel' || zk === 'brazi' || zk === 'gheata' || zk.indexOf('lac') === 0 || zq2 > LAP - 20) break; rl = q; }
+      if (rl >= 30) st.rib = rl;
+      for (q = 7; q < st.rib - 8; q += 9){                 /* bolovani si tufe pe malurile firului de pe margine */
+        var bzz = sz + STREAM_L + q, bd = ribD(st, bzz + off, st.side), bs = (Math.round(q/9) % 2 ? 1 : -1)*(3.3 + 0.8*hash2(q, si + 3));
+        if (bd) scenery.push(Math.round(q/9) % 3 === 1 ? {kind:'bush', id:q + si, z:bzz+off, x:center(bzz) + st.side*(bd + bs), rib:1} : {kind:'rock', id:q + si*2, z:bzz+off, x:center(bzz) + st.side*(bd + bs), rib:1});
+      }
+      streams.push(st);
       if (sm[1] === 2) for (sd=-1; sd<=1; sd+=2) [[-2.4, -0.5], [STREAM_L + 0.5, STREAM_L + 2.4]].forEach(function(pr){       /* podet rupt: au ramas doar capetele */
         var px = center(sz + STREAM_L/2) + so + sd*(BRIDGE_W + 0.12);
         scenery.push({kind:'fpost', z:sz+pr[0]+off, x:px, z2:sz+pr[1]+off, x2:px, hh:1.05, rail:1});
@@ -1250,6 +1267,17 @@ function buildTrack(){
     if (G.g > 0.2 && Math.abs(dd) >= b - 0.5) o.gone = true;       /* in chei decorul de pe margine dispare: brazii de pe creasta se deseneaza odata cu stanca */
   });
   scenery = scenery.filter(function(o){ return !o.gone; });
+  scenery = scenery.filter(function(o){                  /* pe unde curge firul de pe margine nu stau case, brazi sau garduri */
+    if (o.rib || o.kind === 'sign') return true;
+    var sd = o.x < center(o.z) ? -1 : 1, i, d, big = o.kind === 'house' || o.kind === 'cabin';
+    for (i=0;i<streams.length;i++){
+      if (streams[i].chasm) continue;
+      d = ribD(streams[i], o.z, sd);
+      if (d && Math.abs(Math.abs(o.x - center(o.z)) - d) < (big ? 8 : 4.0)) return false;
+      if (big && !d && ribD(streams[i], o.z + 5, sd)) return false;      /* nici casa de langa cot */
+    }
+    return true;
+  });
   streams.sort(function(a, b){ return a.z - b.z; });      /* streamStep si adversarii le parcurg in ordine */
   L = LAP*laps;
 }
@@ -3232,6 +3260,33 @@ function drawGround(){
     var zc = MAP.zone ? zoneAt(z + 2) : '';
     quad(z, z1, c0-h0, c0+h0, c1-h1, c1+h1, mix(zc === 'gheata' ? (even ? [176,212,238] : [160,202,234]) : (up ? (even?UP_A:UP_B) : (even?SNOW_A:SNOW_B)), FOG, t));
     if (zc === 'gheata'){ var tq = tunK(z + 2); caveSeg(z, z1, c0, c1, h0, h1, t, tq ? tq.k : 0); }
+    for (var ri=0; ri<streams.length; ri++){              /* firul paraului de pe marginea drumului, vazut in lungime */
+      var rs = streams[ri]; if (rs.chasm || !rs.rib || z1 < rs.z || z > rs.z + rs.len + rs.rib) continue;
+      { var rsd = rs.side;
+        var za = Math.max(z, rs.z), zb = Math.min(z1, rs.z + rs.len + rs.rib); if (zb - za < 0.05) continue;
+        var da = ribD(rs, za, rsd), ka = (1 - 0.2*RIBU)*clamp((1 - RIBU)/0.1, 0, 1), db = ribD(rs, zb, rsd), kb = (1 - 0.2*RIBU)*clamp((1 - RIBU)/0.1, 0, 1);
+        if (!da || !db) continue;
+        var xa = center(za) + rsd*da, xb = center(zb) + rsd*db, rzi = Math.floor(z/4), rq;
+        var RQ = function(a0, a1, col){ quad(za, zb, xa + Math.min(a0, a1)*ka, xa + Math.max(a0, a1)*ka, xb + Math.min(a0, a1)*kb, xb + Math.max(a0, a1)*kb, mix(col, FOG, t)); };
+        var wl = 1.45 + 0.45*hash2(rzi, rs.id + 1), wr = 1.45 + 0.45*hash2(rzi, rs.id + 2), wl1 = 1.45 + 0.45*hash2(rzi + 1, rs.id + 1), wr1 = 1.45 + 0.45*hash2(rzi + 1, rs.id + 2);   /* malurile: perne de zapada, neregulate */
+        var RW = function(a0, a1, b0, b1, col){ quad(za, zb, xa + a0*ka, xa + a1*ka, xb + b0*kb, xb + b1*kb, mix(col, FOG, t)); };
+        RQ(-4.2, 4.2, [214,223,243]);                     /* zapada se lasa usor spre apa */
+        RQ(-3.0, 3.0, [226,233,247]);
+        RW(-wl - 0.55, wr + 0.55, -wl1 - 0.55, wr1 + 0.55, [150,166,204]);     /* umbra de sub pernele de zapada */
+        RW(-wl, wr, -wl1, wr1, even ? [26,36,58] : [32,44,68]);                /* apa: aproape neagra, cu tenta albastra */
+        if (rsd > 0) RW(wr, wr + 0.5, wr1, wr1 + 0.5, [104,122,166]); else RW(-wl - 0.5, -wl, -wl1 - 0.5, -wl1, [104,122,166]);      /* fata malului de dincolo, in umbra */
+        if (rsd > 0) RW(wr + 0.5, wr + 0.85, wr1 + 0.5, wr1 + 0.85, [250,252,255]); else RW(-wl - 0.85, -wl - 0.5, -wl1 - 0.85, -wl1 - 0.5, [250,252,255]);   /* buza lui, luminata */
+        for (rq=0;rq<3;rq++){                             /* apa curge: dungi de lumina care aluneca la vale */
+          var rh = hash2(rzi*3 + rq, rs.id + 50), f0 = ((rh + clock*0.5) % 1 + 1) % 1, zt = za + f0*Math.max(0, zb - za - 1.0), lo = (hash2(rzi, rq + rs.id + 60) - 0.5)*1.9, fx = (zt - za)/Math.max(0.1, zb - za), cx = xa + (xb - xa)*fx + lo*ka;
+          quad(zt, Math.min(zb, zt + 1.0), cx - 0.05, cx + 0.05, cx - 0.05, cx + 0.05, mix([96,120,160], FOG, t));
+        }
+        if (hash2(rzi, rs.id + 70) < 0.6){                /* bolovan acoperit de o perna de zapada, in apa */
+          var sx = xa + (hash2(rzi, rs.id + 71) - 0.5)*1.6*ka, sz0 = za + 0.2*(zb - za), sw = 0.45 + 0.35*hash2(rzi, rs.id + 72);
+          quad(sz0 - 0.1, Math.min(zb, sz0 + 0.5), sx - sw - 0.1, sx + sw + 0.1, sx - sw, sx + sw, mix([64,74,100], FOG, t));
+          quad(sz0 + 0.1, Math.min(zb, sz0 + 1.0), sx - sw, sx + sw, sx - sw*0.55, sx + sw*0.55, mix([246,249,254], FOG, t));
+        }
+      }
+    }
     var lk = MAP.zone ? lakeK(z + 2) : 0;
     if (lk){                                           /* lac de munte, pe jumatate inghetat: gheata la mal, apa inchisa, sloiuri, dungi de lumina */
       var ls = lk > 0 ? 1 : -1, la = 3.0 + 34*(1 - Math.abs(lk)), lzi = Math.floor(z/4), lq;
@@ -3252,33 +3307,35 @@ function drawGround(){
     var smp = proj(sm.x, sm.z); if (smp && hiddenAt(smp)) continue;
     var sc = center(sm.z + sm.len/2), sf = fogT(sm.z - camZ), sq, SD = 0.22, z1s = sm.z + sm.len, d0s = Math.max(0.7, sm.z - camZ), d1s = z1s - camZ;
     var gY = CAM_H + camG - hgt(sm.z + sm.len/2), yTop = HOR + gY*F/d1s, yWat = HOR + (gY + SD)*F/d1s, yNear = HOR + gY*F/d0s;
-    var IW = 3.4;                                      /* pod de gheata la fiecare mal: pe el se merge; apa e doar pe mijloc */
-    var wv = function(x, k){ return Math.sin(x*0.33 + sm.id + k) + 0.6*Math.sin(x*0.81 + sm.id*2 + k*3) + 0.35*Math.sin(x*1.9 + k); };      /* malurile nu sunt drepte */
+    var IW = 2.3;                                      /* pod de gheata la fiecare mal: pe el se merge; apa e doar pe mijloc */
+    var wv = function(x, k){ var a = Math.sin(x*0.42 + sm.id + k) + 0.7*Math.sin(x*0.97 + sm.id*2 + k*3) + 0.45*Math.sin(x*2.3 + k); return a + 0.5*Math.abs(Math.sin(x*1.45 + k*2)); };      /* perne de zapada: ieșituri rotunde si golfuri */      /* malurile nu sunt drepte */
+    var XL = sm.rib && sm.side < 0 ? hwAt(sm.z) + 5.0 : 66, XR = sm.rib && sm.side > 0 ? hwAt(sm.z) + 5.0 : 66;      /* apa trece drumul doar intre firul din stanga si cel din dreapta */
     var edge = function(zb, amp, k, yo, rev){           /* un mal, ca sir de puncte pe ecran */
       var pts = [], x, zz, dd, ss;
-      for (x = -66; x <= 66; x += 3){ zz = zb + amp*wv(x, k); dd = Math.max(0.7, zz - camZ); ss = F/dd; pts.push([W/2 + (sc + x - camX)*ss, HOR + (gY + yo)*ss]); }
+      for (x = -XL; x <= XR + 0.01; x += Math.min(0.9, (XL + XR)/60)){ zz = zb + amp*wv(x, k); dd = Math.max(0.7, zz - camZ); ss = F/dd; pts.push([W/2 + (sc + x - camX)*ss, HOR + (gY + yo)*ss]); }
       return rev ? pts.reverse() : pts;
     };
     var band = function(e0, e1, fill){ var q; ctx.fillStyle = fill; ctx.beginPath(); for (q=0;q<e0.length;q++) ctx[q ? 'lineTo' : 'moveTo'](e0[q][0], e0[q][1]); for (q=0;q<e1.length;q++) ctx.lineTo(e1[q][0], e1[q][1]); ctx.closePath(); ctx.fill(); };
     band(edge(sm.z - IW - 1.3, 0.5, 1, 0), edge(z1s + IW + 1.3, 0.5, 2, 0, 1), mix([204,216,240], FOG, sf));          /* zapada lasata spre parau */
-    band(edge(sm.z - IW, 0.55, 3, 0), edge(z1s + IW, 0.55, 4, 0, 1), mix([158,204,234], FOG, sf));                     /* gheata */
-    band(edge(sm.z - IW + 1.1, 0.5, 5, 0), edge(z1s + IW - 1.1, 0.5, 6, 0, 1), mix([136,188,226], FOG, sf));           /* gheata mai subtire, mai inchisa, spre apa */
+    band(edge(sm.z - IW, 0.55, 3, 0), edge(z1s + IW, 0.55, 4, 0, 1), mix([226,233,247], FOG, sf));                     /* zapada lasata, fara gheata albastra */
+    band(edge(sm.z - IW + 1.1, 0.5, 5, 0), edge(z1s + IW - 1.1, 0.5, 6, 0, 1), mix([206,216,238], FOG, sf));           /* umbra usoara spre apa */
     for (sq=-7;sq<=7;sq++){                            /* luciu si crapaturi pe gheata */
-      var gh = hash2(sq, sm.id + 31), gx = sc + sq*6 + 4*gh, gz = gh > 0.5 ? sm.z - IW + 0.3 + 2.2*hash2(sq, sm.id + 33) : z1s + 0.4 + 2.2*hash2(sq, sm.id + 33);
+      var gh = hash2(sq, sm.id + 31), gx = sc + sq*6 + 4*gh; if (true) continue;      /* luciul de gheata a fost scos: malurile sunt de zapada */
+      var  gz = gh > 0.5 ? sm.z - IW + 0.3 + 2.2*hash2(sq, sm.id + 33) : z1s + 0.4 + 2.2*hash2(sq, sm.id + 33);
       quad(gz, gz + 0.5, gx, gx + 2 + 3*gh, gx + 0.8, gx + 2.8 + 3*gh, mix([226,242,252], FOG, sf));
       quad(gz + 0.1, gz + 0.9, gx - 2.2, gx - 2.05, gx - 1.5, gx - 1.35, mix([104,150,196], FOG, sf));
     }
-    var eF0 = edge(z1s, 0.32, 7, 0), eF1 = edge(z1s, 0.32, 7, SD, 1), eN = edge(sm.z, 0.32, 8, 0);
+    var eF0 = edge(z1s + 0.25, 0.6, 7, 0), eF1 = edge(z1s + 0.25, 0.6, 7, SD + 0.25, 1), eN = edge(sm.z - 0.25, 0.6, 8, 0);      /* ondulatie mare: de la inaltimea saniei una mica se vede ca linie dreapta */
     if (yNear > yWat){
-      var wg = ctx.createLinearGradient(0, yWat, 0, yNear); wg.addColorStop(0, mix([14,40,70], FOG, sf)); wg.addColorStop(0.55, mix([30,72,112], FOG, sf)); wg.addColorStop(1, mix([58,108,150], FOG, sf));
+      var wg = ctx.createLinearGradient(0, yWat, 0, yNear); wg.addColorStop(0, mix([20,28,48], FOG, sf)); wg.addColorStop(0.6, mix([30,42,66], FOG, sf)); wg.addColorStop(1, mix([48,62,92], FOG, sf));
       band(eN, eF1, wg);                                /* apa */
-      band(eF0, eF1, mix([88,122,166], FOG, sf));       /* malul din fata: gheata groasa, in umbra */
+      band(eF0, eF1, mix([104,122,166], FOG, sf));      /* malul din fata: zapada groasa, in umbra */
       ctx.strokeStyle = mix([240,247,253], FOG, sf); ctx.lineWidth = Math.max(1, 0.07*F/d1s); ctx.lineJoin = 'round'; ctx.beginPath(); for (sq=0;sq<eF0.length;sq++) ctx[sq ? 'lineTo' : 'moveTo'](eF0[sq][0], eF0[sq][1]); ctx.stroke();    /* muchia de gheata, luminata */
       ctx.save(); ctx.beginPath(); for (sq=0;sq<eN.length;sq++) ctx[sq ? 'lineTo' : 'moveTo'](eN[sq][0], eN[sq][1]); for (sq=0;sq<eF1.length;sq++) ctx.lineTo(eF1[sq][0], eF1[sq][1]); ctx.closePath(); ctx.clip(); ctx.lineCap = 'round';
       for (sq=0;sq<26;sq++){                           /* apa curge de la stanga la dreapta: dungi de lumina care se misca, plus sloiuri prinse de mal */
         var h1 = hash2(sq, sm.id + 3), h2 = hash2(sq, sm.id + 9), zt = sm.z + sm.len*(0.06 + 0.9*h2), dt2 = zt - camZ; if (dt2 < 0.7) continue;
         var st = F/dt2, wy = HOR + (gY + SD)*st, wx = sc - 45 + (((h1 + clock*(0.05 + 0.06*h2)) % 1) + 1) % 1*90, wl = 1.2 + 3*h1;
-        ctx.strokeStyle = 'rgba(206,234,255,' + (0.3 + 0.45*h2)*(1 - sf) + ')'; ctx.lineWidth = Math.max(1, 0.1*st);
+        ctx.strokeStyle = 'rgba(150,176,214,' + (0.25 + 0.35*h2)*(1 - sf) + ')'; ctx.lineWidth = Math.max(1, 0.1*st);
         ctx.beginPath(); ctx.moveTo(W/2 + (wx - camX)*st, wy); ctx.quadraticCurveTo(W/2 + (wx + wl/2 - camX)*st, wy - 0.12*st*Math.sin(clock*3 + sq), W/2 + (wx + wl - camX)*st, wy); ctx.stroke();
       }
       for (sq=-9;sq<=9;sq++){
