@@ -370,6 +370,7 @@ button:disabled{opacity:.45;cursor:default}
       <h3>Pe pârtie</h3>
       <ul>
         <li><b>Scopul:</b> treci primul linia de sosire, după 1.600 de metri, înaintea celor trei adversari.</li>
+        <li><b>Saltul</b> e mai lung când mergi repede (la fel de înalt, dar plutești mai mult). <b>Avalanșa căzută</b> se poate ocoli sau sări prin partea ei joasă, dinspre mijlocul văii; spre perete e prea înaltă.</li>
         <li><b>Buștenii</b> se pot sări cu orice personaj. <b>Bolovanii</b> îi sare doar Iepurele. <b>Oamenii de zăpadă</b> și brazii se ocolesc.</li>
         <li><b>Animalele</b> traversează pârtia doar la „Un jucător”. Șoarecii, șobolanii și veverițele doar se sperie. Mielul te încetinește, pisica de munte (o vezi din timp în brad) te face să derapezi. Ursul și cioara te trântesc în zăpadă: ursul ridicat în două labe nu poate fi sărit, cel în patru labe îl sare doar Iepurele, iar ciorile lovesc doar pe cine sare.</li>
         <li><b>Crengile și pietrele mici</b> ieșite din zăpadă nu te doboară, dar te încetinesc. Le sare orice personaj.</li>
@@ -1519,7 +1520,11 @@ function fixHeld(){ return fixBtn; }
 function fixToggle(){ fixBtn = !fixBtn && !!player && player.dmg > 0 && !player.finished; elFix.classList.toggle('on', fixBtn); }
 function braking(){ return brakeHeld || keys.ArrowDown || keys.s || keys.S; }
 var keys = {}, touchSteer = 0, touching = false, swipeY = 0, swiped = false;
-function jump(r){ if (state === 'race' && r.y === 0 && !r.finished && !r.walk && !r.off && !r.crash){ r.vy = 6 + r.def.st.j*0.55; r.y = 0.01; } }
+/* la viteza mare saltul e mai lung: acelasi varf, dar sania pluteste mai mult (pana la +30% timp in aer peste 40 m/s; de la 26 m/s in sus) */
+function jumpLen(v){ return 1 + 0.3*clamp((v - 26)/14, 0, 1); }
+function jump(r){ if (state === 'race' && r.y === 0 && !r.finished && !r.walk && !r.off && !r.crash){ var jf = jumpLen(r.v); r.vy = (6 + r.def.st.j*0.55)/jf; r.gk = 20/(jf*jf); r.y = 0.01; } }
+/* gramada de avalansa e joasa spre mijlocul vaii si inalta spre perete: inaltimea ei in dreptul lui x */
+function avalH(o, x){ var u = clamp((o.side*(x - o.x) + o.r)/(2*o.r), 0, 1); return u <= 0.5 ? 0.7 + 1.2*u : 1.3 + 5.4*(u - 0.5); }
 function steerInput(){
   var k = 0;
   if (keys.ArrowLeft || keys.a || keys.A) k -= 1;
@@ -2283,8 +2288,8 @@ function stepRacer(r, steer, dt){
   r.x += r.vx*dt; r.z += r.v*dt;
   if (bwl && r.y === 0) r.x -= 6*bowlSlope(r.x, r.z)*dt;        /* peretele trage sania inapoi spre fund, cu atat mai tare cu cat e mai sus */
   if (r.y > 0){
-    r.vy -= 20*dt; r.y += r.vy*dt;
-    if (r.y <= 0){ r.y = 0; r.vy = 0; r.v *= 1 - (5 - st.l)*0.03; burst(r, 6); }
+    r.vy -= (r.gk || 20)*dt; r.y += r.vy*dt;
+    if (r.y <= 0){ r.y = 0; r.vy = 0; r.gk = 0; r.v *= 1 - (5 - st.l)*0.03; burst(r, 6); }
   }
   c = center(r.z);
   bwl = bowlK(r.z); hwz = bowlEdge(r.z);
@@ -2372,6 +2377,10 @@ function stepRacer(r, steer, dt){
           continue;
         }
         if (o.kind === 'log' && r.y > 0.6){ if (Math.abs(o.x - r.x) < o.r + 0.5 && r.lastJ !== o.id){ r.lastJ = o.id; emote(r, 'jump'); } continue; }
+        if (o.kind === 'aval' && Math.abs(o.x - r.x) < o.r + 0.5 && r.y > avalH(o, r.x)){      /* sarita prin partea joasa, dinspre mijlocul vaii */
+          if (r.lastJ !== o.id){ r.lastJ = o.id; emote(r, 'jump'); if (r === player) toast('Peste avalanșă!'); }
+          continue;
+        }
         if (o.kind === 'rock' && r.y > 1.5) continue;     // doar saritorii buni      // sare peste bustean
         if (Math.abs(o.x - r.x) < o.r + 0.5){
           knockDown(r);
