@@ -12,9 +12,9 @@ const path = require('path');
       window.__h=setInterval(()=>{ pl.z=z; pl.v=0; pl.vx=0; pl.x=__game.cx(z)+(dx||0); pl.y=0; pl.stun=0; },4); await new Promise(r=>setTimeout(r,1500)); }, [z, dx]);
     await p.screenshot({path: path.resolve(__dirname, 'sat_'+name+'.png')});
   };
-  await shot(40, '1_strada'); await shot(535, '2_podet'); await shot(880, '3_ulita'); await shot(1340, '4_margine'); await shot(1596, '5_podet_padure'); await shot(2455, '6_parau_sarit'); await shot(2800, '7_ulita2');
+  await shot(40, '1_strada'); await shot(400, '2_margine'); await shot(535, '2_podet'); await shot(690, '3_carare_padure'); await shot(1080, '3_ulita'); await shot(1250, '4_margine'); await shot(1596, '5_podet_padure'); await shot(2455, '6_parau_sarit'); await shot(2640, '7_ulita2'); await shot(2850, '8_sosire');
   /* gard: sania impinsa in gard e oprita si se strica putin */
-  console.log('gard:', await p.evaluate(async ()=>{ clearInterval(window.__h); const pl=__game.player; pl.z=880; pl.x=__game.cx(880); pl.dmg=0; pl.v=15; let mx=0;
+  console.log('gard:', await p.evaluate(async ()=>{ clearInterval(window.__h); const pl=__game.player; pl.z=1100; pl.x=__game.cx(1100); pl.dmg=0; pl.v=15; let mx=0;
     const h=setInterval(()=>{ pl.vx=7; pl.x+=0.06; pl.v=Math.max(pl.v,12); mx=Math.max(mx, pl.x-__game.cx(pl.z)); },4); await new Promise(r=>setTimeout(r,1500)); clearInterval(h);
     return 'cel mai departe de mijloc ' + mx.toFixed(2) + ' m (gardul e la ' + __game.fenceD(pl.z, 1).toFixed(2) + ' m), sanie stricata ' + Math.round(pl.dmg*100) + '%, mesaj „' + document.getElementById('toast').textContent + '”'; }));
   /* apa si podet */

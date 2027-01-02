@@ -869,9 +869,9 @@ function sayRazz(kind, vol, shape){
 }
 function razzDur(kind, sh){ return (sh === 1 ? 1.02 : 0.68)/(RAZZ[kind] || 1); }
 var MAPS = [
-  {name:'Derdelușul satului', lap:3200, seed:20261228, amp:[11.5,5.5], per:[140,53], hills:[[1300,90,14,0.75],[1800,35,6]], traps:0, nar:[[760,200],[1060,180],[2740,160]], bowl:[[2020,300]],
+  {name:'Derdelușul satului', lap:3200, seed:20261228, amp:[11.5,5.5], per:[140,53], hills:[[1300,90,14,0.75],[1800,35,6]], traps:0, nar:[[700,130],[1040,160],[2600,150]], bowl:[[2020,300]],
    /* zone de peisaj [de la, pana la, fel] si paraie [z, 1 = cu podet, 0 = de sarit] */
-   zone:[[0,700,'sat'],[700,1280,'ulita'],[1280,1500,'margine'],[1500,2640,'padure'],[2640,2940,'ulita'],[2940,3200,'sat']], stream:[[560,1],[1620,1],[2480,0]]},
+   zone:[[0,320,'sat'],[320,620,'margine'],[620,1000,'padure'],[1000,1240,'ulita'],[1240,1500,'margine2'],[1500,2330,'padure'],[2330,2560,'margine'],[2560,2800,'ulita'],[2800,3200,'sat']],   /* margine = case pe stanga si padure pe dreapta; margine2 = invers */ stream:[[560,1],[1620,1],[2480,0]]},
   {name:'Serpentina',         lap:3600, seed:7781,     amp:[15,7], per:[105,41], hills:[[1450,90,14,0.75],[2000,45,7]], traps:5, nar:[[1000,80],[2800,70]], bowl:[[420,320,560,100],[2240,340],[3000,300,3090,100]]},
   {name:'Dealul Mare',        lap:4000, seed:4242,     amp:[10.5,5.5], per:[160,61], hills:[[1400,60],[1800,100,15,0.75],[2900,50]], traps:4, nar:[[700,70],[2200,80],[3500,60]], bowl:[[300,230],[880,340,1010,110],[2390,330,2510,100]]},
   {name:'Valea Capcanelor',   lap:3400, seed:9917,     amp:[14,7], per:[120,47], hills:[[1500,90,14,0.75],[2100,55]], traps:10, nar:[[1100,70],[2700,70]], bowl:[[380,340,520,120],[2350,180],[2870,280,2960,100]]}
@@ -906,6 +906,7 @@ function hwAt(z){                                  /* jumatatea latimii pistei: 
   }
   return HW*(1 - 0.4*k)*(1 - 0.36*gorgeK(z));
 }
+function zoneVill(zn, sd){ return zn === 'sat' || zn === 'ulita' || (zn === 'margine' && sd < 0) || (zn === 'margine2' && sd > 0); }   /* pe partea sd sunt case si gard? */
 function zoneAt(z){                                /* felul peisajului: 'sat', 'ulita', 'margine' (de sat) sau 'padure' */
   var zs = MAP.zone; if (!zs) return 'padure';
   var zz = wrapZ(MAP, z);
@@ -916,7 +917,7 @@ var STREAM_L = 2.6, BRIDGE_W = 2.3, streams = [];
 function streamNear(z, m){ var ss = MAP.stream || [], zz = wrapZ(MAP, z); for (var i=0;i<ss.length;i++) if (zz > ss[i][0] - m && zz < ss[i][0] + STREAM_L + m) return true; return false; }
 function fenceD(z, sd){                            /* cat de departe de mijlocul drumului e gardul de pe partea sd; 0 = fara gard. Pe ulita gardul e lipit de drum */
   if (!MAP.zone) return 0;
-  var zn = zoneAt(z); if (zn === 'padure' || (zn === 'margine' && sd > 0) || streamNear(z, 3.5)) return 0;
+  var zn = zoneAt(z); if (!zoneVill(zn, sd) || streamNear(z, 3.5)) return 0;
   var h = hwAt(z); return h + 0.5 + 1.8*smooth01((h - 0.6*HW)/(0.4*HW));
 }
 function hgt(z){
@@ -1024,7 +1025,7 @@ function buildTrack(){
           if (MAP.zone){                                   /* in sat brazii sunt rari si in spatele caselor; la marginea satului, doar pe partea fara case */
             var zk = zoneAt(zz);
             if (streamNear(zz, 4)) continue;
-            if (zk === 'sat' || zk === 'ulita' || (zk === 'margine' && sd < 0)){ if (hash2(Math.floor(zz), sd + 5) > 0.3) continue; fx0 += 17; }
+            if (zoneVill(zk, sd)){ if (hash2(Math.floor(zz), sd + 5) > 0.3) continue; fx0 += 17; }
           }
           scenery.push({kind:'fir', z:zz+off, x:center(zz) + sd*fx0, h:fh});
         }
@@ -1045,7 +1046,7 @@ function buildTrack(){
       for (sd=-1; sd<=1; sd+=2){
         for (z = 6 + (sd > 0 ? 8 : 0); z < LAP + (last ? 260 : 0); z += 15 + rz()*7){
           var zq = zoneAt(z), fq = fenceD(z, sd);
-          if (zq === 'padure' || (zq === 'margine' && (sd > 0 || rz() < 0.45)) || !fq || streamNear(z, 9)) continue;
+          if (!zoneVill(zq, sd) || (zq.indexOf('margine') === 0 && rz() < 0.35) || !fq || streamNear(z, 9)) continue;
           scenery.push({kind:'house', img:HK[Math.floor(rz()*HK.length)], z:z+off, x:center(z) + sd*(fq + 4.6 + rz()*2.5), flip:sd, ph:rz()});
         }
         for (z = 0; z < LAP + (last ? 260 : 0); z += 3.5){
