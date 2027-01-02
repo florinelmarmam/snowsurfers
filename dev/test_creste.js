@@ -10,7 +10,7 @@ const T = 3;
   const start = async () => p.evaluate(async (T) => { __game.setTrack(T,1); __game.toLaunch(); __game.push(); __game.crit.length=0; await new Promise(r=>setTimeout(r,1300)); __game.setWx('senin'); __game.racers.forEach(r=>{ if(r!==__game.player) r.z=-900; }); return __game.track.map + ' ' + __game.track.L; }, T);
   console.log('traseu', await start(), await p.evaluate(()=>document.getElementById('mapName') ? document.getElementById('mapName').textContent : ''));
   const shot = async (z, n) => { await p.evaluate(async (z)=>{ clearInterval(window.__h); const pl=__game.player; const hold=()=>{ pl.z=z; pl.v=0; pl.vx=0; pl.x=__game.cx(z); pl.y=0; pl.pit=null; pl.crash=null; pl.stun=0; pl.boost=0; }; hold(); window.__h=setInterval(hold,5); await new Promise(r=>setTimeout(r,900)); }, z); await p.screenshot({path: path.resolve(__dirname, 'creste_' + n + '.png')}); };
-  for (const [z, n] of [[1450,'1_nameti'],[1585,'2_arcada'],[1700,'3_creasta'],[2250,'4_creasta2'],[2945,'5_trambulina'],[3105,'6_gheata'],[3300,'7_nameti2']]) await shot(z, n);
+  for (const [z, n] of [[1450,'1_nameti'],[1585,'2_arcada'],[1700,'3_creasta'],[2240,'4_creasta2'],[2352,'4b_bifurcatie'],[2945,'5_trambulina'],[3105,'6_gheata'],[3300,'7_nameti2']]) await shot(z, n);
   await p.evaluate(()=>clearInterval(window.__h));
   /* caderea de pe creasta */
   const cad = await p.evaluate(async ()=>{ const pl=__game.player, z=1760; pl.z=z; pl.x=__game.cx(z); pl.v=20; pl.dmg=0; pl.pit=null; pl.pitN=0; let fell=false, zf=0, res=null; const t0=performance.now();
