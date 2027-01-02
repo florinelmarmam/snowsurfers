@@ -160,6 +160,7 @@ class Scene:
         if pxm: self.pxm = (pxm*0.55 if PREV else pxm)
     def add(self, f, mat=0, col=(0.5, 0.5, 0.5), rough=None): self.parts.append((f, mat, col, self.rough if rough is None else rough)); return self
     def _all(self, p):
+        if getattr(self, 'R', None) is not None: p = p @ self.R
         nz = fbm(p*4 + self.off, 3) - 0.5; nf = noise(p*19 + self.off) - 0.5
         return [f(p) + rg*(nz + getattr(self, 'fine', 0.3)*nf) for f, m, c, rg in self.parts]
     def sdf(self, p):
@@ -168,7 +169,9 @@ class Scene:
             nr = di < d; d = np.where(nr, di, d); m = np.where(nr, mt, m)
         return d, m
     def albedo(self, p):
-        ds = self._all(p); best = np.full(p.shape[:-1], 1e9, np.float32); col = np.zeros(p.shape, np.float32)
+        ds = self._all(p)
+        if getattr(self, 'R', None) is not None: p = p @ self.R
+        best = np.full(p.shape[:-1], 1e9, np.float32); col = np.zeros(p.shape, np.float32)
         for di, (f, mt, c, rg) in zip(ds, self.parts):
             if mt: continue
             nr = di < best; best = np.where(nr, di, best); col = np.where(nr[..., None], (c(p) if callable(c) else np.array(c, np.float32)), col)
@@ -252,10 +255,12 @@ def cabin():
     S.add(_ell((0, -0.1, 0.8), (3.6, 0.35, 2.4)), 2, rough=0.05)
     return S
 
-def house(seed, W=3.0, Hw=1.35, D=2.1, base=0.5, ridge='z', wins=(-1.4, 1.4), door=0.0, chim=(1.6, -0.5), tone=(0.34, 0.20, 0.12), stone_to=0.0, barn=False, snow=0.32, sw=None, sh=None):
+def house(seed, W=3.0, Hw=1.35, D=2.1, base=0.5, ridge='z', wins=(-1.4, 1.4), door=0.0, chim=(1.6, -0.5), tone=(0.34, 0.20, 0.12), stone_to=0.0, barn=False, snow=0.32, sw=None, sh=None, yaw=26, pile=False):
     """casa de sat din barne, pe temelie de piatra, cu zapada groasa pe acoperis. ridge='z': frontonul spre drum; ridge='x': streasina spre drum"""
     top = base + 2*Hw; half = W if ridge == 'z' else D; apex = top + 0.93*half
-    S = Scene(sw or 2*W + 2.6, sh or apex + 2.2, seed, rough=0.0, pxm=60); S.back = 9.0; S.far = 16; S.pal = True; S.fine = 0.06
+    cy_, sy_ = np.cos(np.radians(yaw)), np.sin(np.radians(yaw))
+    S = Scene(sw or 2*(W*cy_ + D*sy_) + 3.0, sh or apex + 2.2, seed, rough=0.0, pxm=60); S.back = 10.0; S.far = 20; S.pal = True; S.fine = 0.06
+    S.R = np.array([[cy_, 0, -sy_], [0, 1, 0], [sy_, 0, cy_]], np.float32)        # casa e vazuta din trei sferturi: se vad fata si peretele dinspre drum
     per = 0.30
     tn = np.array(tone, np.float32)
     wood = lambda p: tn*((0.5 + 0.8*fbm(p*np.array([2.5, 30, 2.5], np.float32) + 3 + seed, 4))*(0.5 + 0.5*np.abs(np.sin(p[..., 1]*np.pi/per))**0.35))[..., None]
@@ -284,8 +289,71 @@ def house(seed, W=3.0, Hw=1.35, D=2.1, base=0.5, ridge='z', wins=(-1.4, 1.4), do
     if chim:
         cx, cz = chim; off = abs(cx) if ridge == 'z' else abs(cz); cy = top + 0.93*(half - off) + 0.55
         S.add(_box((cx, cy, cz), (0.3, 0.85, 0.3)), 0, _stone).add(_ell((cx, cy + 0.88, cz), (0.38, 0.13, 0.38)), 1, rough=0.03)
-        S.chim = (cx, cy + 1.0)
+        S.chim = (cx*cy_ - cz*sy_, cy + 1.0)
     S.add(_ell((0, -0.1, D*0.45), (W + 1.1, 0.38, D + 0.5)), 2, rough=0.05)
+    if pile:                                                 # stiva de lemne langa peretele dinspre drum, cu zapada deasupra
+        bark = _wood((0.30, 0.19, 0.11), (30, 30, 4)); rs = np.random.RandomState(seed)
+        for r_ in range(4):
+            for c_ in range(7 - r_ % 2):
+                zc = -1.1 + 0.27*c_ + 0.13*(r_ % 2); S.add(_cap((W + 0.22, 0.16 + 0.25*r_, zc), (W + 0.95, 0.16 + 0.25*r_, zc), 0.12 + 0.02*rs.rand()), 0, bark, 0.01)
+        S.add(_ell((W + 0.58, 1.14, -0.3), (0.5, 0.13, 1.05)), 1, rough=0.04)
+    return S
+
+class FirT(Fir):
+    """brad inalt, pentru tunelurile de conifere si drumurile inguste: calculat la marimea lui, nu marit din bradul mic.
+       Dupa calcul se ruleaza dev/gen_canopy.py: lumineaza varfurile (ies aproape negre) si compune bolta tunelului din aceste imagini"""
+    pxm = 24 if PREV else 46; back = 12.0; far = 24
+class Canopy(Fir):
+    """bolta tunelului de conifere: brazi mari aplecati peste drum din ambele parti; se pastreaza doar partea de deasupra drumului"""
+    pxm = 18 if PREV else 36; back = 12.0; far = 26
+    def __init__(self, seed, half=7.0):
+        rs = np.random.RandomState(seed); self.off = rs.rand(3).astype(np.float32)*20; self.snow = 0.6; self.w = 2*half + 8; self.h = 16.6; self.firs = []
+        for sd in (-1, 1):
+            for j, (lean, H, dz, px, ymin) in enumerate(((34, 15.5, -0.7, 2.8, 5.6), (24, 16.5, 0.8, 1.2, 7.5))):
+                th = np.radians(lean + 3*rs.rand()); f = Fir(seed + 7*j + (3 if sd > 0 else 0), H=H, R=3.3, tiers=12, snow=0.6)
+                f.t = [t for t in f.t if t[0] > ymin]                                   # doar crengile de sus: trunchiul si poalele sunt ascunse de brazii de pe margine
+                self.firs.append((f, sd, np.cos(th), np.sin(th), half + px, dz))
+    def rock(self, p, k=0):
+        d = None
+        for f, sd, c, s_, px, dz in self.firs:
+            x = -sd*(p[..., 0] - sd*px); y = p[..., 1]                                  # in oglinda pentru partea dreapta; bradul se apleaca spre mijloc
+            q = np.stack([x*c - y*s_, x*s_ + y*c, p[..., 2] - dz], -1)
+            di = np.maximum(f.rock(q), 4.0 - q[..., 1])
+            d = di if d is None else np.minimum(d, di)
+        return d
+    def drift(self, p): return np.full(p.shape[:-1], 9.0, np.float32)
+class Crag(Rock):
+    """stanca mare alcatuita din mai multe blocuri (arcada peste vale, ac de stanca): fiecare bloc e un bolovan alungit, eventual aplecat"""
+    def __init__(self, seed, parts, w, h, snow=0.6, pxm=30, back=14.0):
+        rs = np.random.RandomState(seed); self.off = rs.rand(3).astype(np.float32)*20; self.w = w; self.h = h; self.snow = snow; self.pal = True; self.pxm = pxm*0.5 if PREV else pxm; self.back = back; self.far = back + 16
+        self.bl = [(Rock(seed + 3*i + 1, r=r, c=c), sh) for i, (c, r, sh) in enumerate(parts)]
+    def rock(self, p, k=26.0):
+        d = None
+        for R, sh in self.bl:
+            q = p - R.c; q = np.stack([q[..., 0] - sh*q[..., 1], q[..., 1], q[..., 2]], -1)/R.r
+            di = smax(np.stack([q @ R.n[i] - R.d[i] for i in range(R.NP)]), k)*R.r.min()
+            d = di if d is None else np.minimum(d, di)
+        return d + 0.3*(fbm(p*0.8 + self.off) - 0.5) + 0.11*(fbm(p*2.2 + self.off) - 0.5) + 0.03*(fbm(p*9 + self.off, 3) - 0.5)
+    def cap(self, p):
+        s = self.rock(p - np.array([0, 0.28, 0], np.float32), 9.0) - 0.05
+        lim = self.snow + 0.5*(fbm(p*0.9 + self.off + 5, 3) - 0.5) - p[..., 1]
+        return smax(np.stack([s, lim]), 22.0) + 0.02*(fbm(p*5 + 3, 3) - 0.5)
+    def drift(self, p):
+        q = (p - np.array([0, -0.1, 0.3], np.float32))/np.array([self.w*0.47, 0.4, 1.8], np.float32)
+        return (np.linalg.norm(q, axis=-1) - 1)*0.4 + 0.03*(fbm(p*2 + 9, 3) - 0.5)
+    def albedo(self, p): return Rock.albedo(self, p*0.5)
+def icicles(seed, T=7.0, n=6):
+    """perdea de turturi grosi pe perete: gheata scursa sus, turturi de lungimi diferite, movila de gheata la baza"""
+    S = Scene(3.8, T + 2.6, seed, rough=0.02, pxm=56); S.back = 8.0; S.far = 14; S.fine = 0.1; rs = np.random.RandomState(seed); S.nodust = True; S.pal = True
+    ice = lambda p: np.array([0.50, 0.72, 0.90], np.float32)*(0.75 + 0.5*fbm(p*np.array([16, 1.5, 16], np.float32) + seed, 3))[..., None]
+    S.add(_ell((0, T + 0.25, -0.18), (1.55, 1.15, 0.1)), 0, ice, 0.05)                 # gheata scursa pe perete: foaie subtire, lipita de stanca
+    for i in range(n + 2):                                                                   # siroaie inghetate care coboara din ea
+        x = -1.4 + 2.8*(i + 0.5)/(n + 2); S.add(_ell((x, T - 0.5 - 0.5*rs.rand(), -0.15), (0.32 + 0.2*rs.rand(), 0.9 + 0.8*rs.rand(), 0.09)), 0, ice, 0.04)
+    for i in range(n):
+        x = -1.35 + 2.7*(i + 0.5)/n + 0.2*(rs.rand() - 0.5); L = (T - 0.9)*(0.4 + 0.6*rs.rand()); r0 = 0.15 + 0.2*rs.rand()
+        S.add(_cap((x, T + 0.2, -0.1), (x + 0.1*(rs.rand() - 0.5), T - L, 0.0), r0, 0.012), 0, ice, 0.025)
+        if rs.rand() < 0.6: S.add(_cap((x + r0*0.9, T + 0.15, -0.05), (x + r0*0.9, T - L*0.45, 0.0), r0*0.5, 0.01), 0, ice, 0.02)
+    S.add(_ell((0, -0.06, 0.15), (0.95, 0.24, 0.6)), 2, rough=0.03)
     return S
 
 def render_cliff(path, N=256):
@@ -371,10 +439,11 @@ def render(obj, path):
     dif = np.clip(n @ L, 0, 1)*sh
     sky = (0.5 + 0.5*n[..., 1])[..., None]*np.array([0.5, 0.6, 0.85], np.float32)*ao[..., None]
     rock = obj.albedo(p); snowc = np.ones_like(rock)*np.array([0.93, 0.95, 1.0], np.float32)
+    ice_ = getattr(obj, 'fine', 0) == 0.1
     dust = sstep(0.55, 0.8, n[..., 1] + 0.25*(fbm(p*6 + 2, 3) - 0.5))[..., None]*(mat == 0)[..., None]*(0.0 if getattr(obj, 'nodust', False) else 1.0)    # zapada prinsa pe fetele putin inclinate
     alb = np.where((mat == 0)[..., None], rock*(1 - dust) + snowc*dust, snowc)
     light = dif[..., None]*np.array([1.25, 1.18, 1.05], np.float32) + sky*0.95
-    spec = (mat > 0)*np.clip(n @ (L + np.array([0, 0, 1], np.float32))/1.85, 0, 1)**30*0.12*sh
+    spec = ((mat > 0) | ice_)*(3.5 if ice_ else 1)*np.clip(n @ (L + np.array([0, 0, 1], np.float32))/1.85, 0, 1)**30*0.12*sh
     col = np.clip(alb*light + spec[..., None], 0, 1)**(1/2.2)
     a = hit.astype(np.float32)*np.clip(p[..., 1]/0.02 + 1, 0, 1)
     a = a*np.where(mat == 2, sstep(0.0, 0.09, p[..., 1] + 0.01), 1)
@@ -436,10 +505,17 @@ def render_sky(kind, path, W=768, H=480):
     Image.fromarray((np.clip(out, 0, 1)*255 + 0.5).astype(np.uint8), 'RGB').save(path, quality=82, optimize=True)
     return os.path.getsize(path)
 
-OBJ = {'house0': lambda: house(31), 'house1': lambda: house(47, W=3.7, Hw=1.25, D=1.9, base=0.45, ridge='x', wins=(-2.4, 2.4, 0.9), door=-0.8, chim=(2.2, -0.3), tone=(0.40, 0.25, 0.14)),
+OBJ = {'house0': lambda: house(31, pile=True), 'house1': lambda: house(47, W=3.5, Hw=1.2, D=2.4, base=0.45, wins=(-2.0, 2.0), door=0.0, chim=(-1.9, -0.8), tone=(0.40, 0.25, 0.14), yaw=32),
        'barn': lambda: house(63, W=2.5, Hw=1.45, D=2.0, base=0.0, wins=(), chim=None, tone=(0.26, 0.19, 0.15), stone_to=1.1, barn=True, snow=0.4),
        'snowman': snowman, 'bush0': lambda: bush(5), 'bush1': lambda: bush(11), 'twig': twig, 'aval': avalpile, 'cabin': cabin,
        'fir0': lambda: Fir(3), 'fir1': lambda: Fir(8, H=6.4, R=1.55, tiers=9, snow=0.75),
+       'firT0': lambda: FirT(5, H=11.0, R=2.6, tiers=12, snow=0.5, w=6.4), 'firT1': lambda: FirT(12, H=12.0, R=2.4, tiers=13, snow=0.38, w=6.0),
+       'canopy': lambda: Canopy(4),
+       'rockarch': lambda: Crag(7, [((-13, 4.7, 0), (2.3, 5.7, 1.9), 0.08), ((13.3, 4.4, 0), (2.5, 5.4, 2.0), -0.1), ((0, 10.7, 0), (15.6, 1.75, 1.8), 0.0), ((-9.5, 9.0, 0), (4.6, 1.7, 1.6), 0.0), ((9.8, 9.1, 0), (4.2, 1.6, 1.6), 0.0)], 36, 14.6, pxm=28),
+       'spire0': lambda: Crag(21, [((0, 4.7, 0), (1.5, 5.3, 1.3), 0.12), ((1.1, 1.7, 0.2), (1.3, 2.0, 1.0), 0.0)], 6.6, 11.2, pxm=46, back=10.0),
+       'spire1': lambda: Crag(33, [((0.2, 4.4, 0), (1.25, 5.0, 1.2), -0.16), ((-1.2, 2.3, 0.1), (1.1, 2.7, 1.0), 0.1)], 6.6, 11.2, pxm=46, back=10.0),
+       'spire2': lambda: Crag(45, [((-0.5, 3.6, 0), (1.5, 4.1, 1.3), 0.05), ((1.1, 4.9, 0), (0.95, 5.5, 1.0), -0.06)], 6.6, 11.2, pxm=46, back=10.0),
+       'icicle0': lambda: icicles(3, 5.6, 5), 'icicle1': lambda: icicles(8, 7.2, 6), 'icicle2': lambda: icicles(14, 9.0, 7),
        
     'rock0': lambda: Rock(3),
     'rock1': lambda: Rock(11, r=(0.95, 0.62, 0.8), c=(0.05, 0.42, 0), snow=0.5),
