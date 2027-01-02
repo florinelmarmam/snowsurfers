@@ -88,6 +88,8 @@ button:focus-visible{outline:3px solid var(--glow);outline-offset:3px}
   box-shadow:0 0 0 2px var(--ink)}
 
 /* Clasament */
+#finTrack{font-size:clamp(28px,9vw,44px);font-weight:800;line-height:1.08;margin:0 0 2px;letter-spacing:-.01em}
+#finTrack small{display:block;font-size:.42em;font-weight:600;opacity:.75;letter-spacing:.02em;margin-top:4px}
 ol{list-style:none;margin:0;padding:0;width:min(100%,420px);display:flex;flex-direction:column;gap:6px;
   font-variant-numeric:tabular-nums}
 ol li{display:flex;align-items:center;gap:10px;font-size:16px;padding:8px 12px;border-radius:10px;
@@ -417,6 +419,7 @@ button:disabled{opacity:.45;cursor:default}
   </section>
 
   <section class="panel" id="finish" hidden>
+    <div id="finTrack"></div>
     <h2 id="finTitle">Locul 1</h2>
     <p id="finText"></p>
     <canvas id="podium" aria-label="Podiumul cursei"></canvas>
@@ -1653,6 +1656,8 @@ function showFinish(){
 function renderFinish(){
   var order = ranking(), place = order.indexOf(player) + 1, n = racers.length;
   var running = mode === 'multi' && racers.some(function(r){ return !r.finished; });
+  $('finTrack').textContent = MAP.name;                 /* sus, mare: traseul pe care s-a mers */
+  var fs = document.createElement('small'); fs.textContent = surv() ? 'Supraviețuire' : (laps === 1 ? 'o tură' : laps + ' ture'); $('finTrack').appendChild(fs);
   $('finTitle').textContent = 'Locul ' + place;
   if (surv()){
     var alive = racers.filter(function(r){ return !r.finished; }).length;
